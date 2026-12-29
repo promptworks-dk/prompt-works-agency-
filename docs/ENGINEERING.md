@@ -1,0 +1,90 @@
+# PWAF local engineering prototype
+
+PWAF 0.1.0-alpha.2 · independent local engineering kernel. Development prototype, not a stable release. Original Agency is not changed. See PROVENANCE.md for source lineage.
+
+## Quick start (Linux, one model, CPU-only)
+
+Extract into a separate directory; install PWAF independently as your normal user:
+
+```bash
+bash install.sh
+npm test
+pwaf --help
+```
+
+This installer does not update the original Agency or any GNOME launcher or managed services. Node >=22.5 (24 recommended), Git, `/usr/bin/bwrap`, permitted unprivileged user/network namespaces and a locally installed llama.cpp server are required. The sandbox mounts system binaries under `/usr`, `/bin`, `/lib*` only, so validation executables must be available there, not only in a home-directory toolchain. Python benchmark requires `python3` on that system path.
+
+Reuse your existing llama-server if it is already managed by systemd. Confirm its *actual* port and exact advertised model ID:
+
+```bash
+curl --fail --silent http://127.0.0.1:8080/v1/models
+```
+
+If you do not already have a running server, example CPU-only startup, replacing the GGUF path and selecting a number of threads appropriate for your Ryzen:
+
+```bash
+llama-server -m /absolute/path/to/your-model.gguf --host 127.0.0.1 --port 8080 -c 8192 -t 6 -ngl 0
+```
+
+Use the model ID returned by `/v1/models`, not a guessed filename. Keep the existing model server separate from PWAF; run only one model instance. The prototype uses JSON Schema response format and `max_tokens`; a server/model combination that does not support this must fail visibly, not switch to a cloud provider. If your server uses a bearer credential, supply `PWAF_LOCAL_API_KEY` in the shell environment, never in the mission JSON. A local server is assumed trusted; its weights and egress behavior are outside PWAF's control.
+
+### Live three-case benchmark
+
+```bash
+PWAF_LOCAL_MODEL='EXACT_ID_FROM_MODELS' PWAF_LOCAL_URL='http://127.0.0.1:8080/v1' pwaf benchmark --confirm
+```
+
+This creates three separate committed Python projects: arithmetic bug, missing module, and a two-file regression. All checks execute actual assertions in the sandbox. Model responses must come from the specified real server. Each successful case must observe a failed baseline and two passed checker executions against matching candidate tree hashes. The output contains each mission ID, attempts, verification status and candidate path. The full command exits nonzero if any case does not pass. This is a small smoke benchmark, not broad statistical validation. No fallback or fake answers are used by this command.
+
+### Run your own engineering mission
+
+1. Commit the intended starting project to Git. Only `HEAD` files are imported; uncommitted and untracked changes are deliberately ignored. The source must be a Git root with regular files only (no symlinks or submodules), at most 1,000 files, 32 MiB total, and individual blobs <=4 MiB. No dependencies are automatically installed into the snapshot.
+2. Save an operator-owned `mission.json`, for example:
+
+```json
+{
+  "project": "/home/ramon-remote/Projects/example",
+  "objective": "Fix the failing addition behavior without changing the existing tests.",
+  "editable": ["calc.py"],
+  "context": ["verify.py"],
+  "test": ["python3", "verify.py"],
+  "model": "EXACT_ID_FROM_MODELS",
+  "baseUrl": "http://127.0.0.1:8080/v1",
+  "attempts": 8,
+  "wallMs": 1800000,
+  "requestMs": 600000,
+  "testMs": 60000,
+  "maxTokens": 1800,
+  "contextChars": 16000
+}
+```
+
+`editable` is an explicit grant (1–8 source paths). A listed missing source file may be created. Up to eight existing `context` files are read-only and can include test source. Avoid secrets. Conventional test/spec/fixture paths and configuration files are rejected for editing; the operator remains responsible for ensuring the actual acceptance checker and its dependencies are outside the edit grant. Use a checker designed to fail initially for an unmet objective. The command is an operator-specified argv list, not a model-selected shell command. Tests must work on a read-only project; `/tmp` is writable and bounded. Dependencies that are not committed or installed in system runtime paths are not available. For example, plain Python standard-library tests or Node built-in assertions are appropriate.
+
+```bash
+pwaf doctor mission.json
+pwaf run mission.json --confirm
+```
+
+The doctor checks registered model availability and the actual Bubblewrap preflight; it does not generate code. If either fails, fix the specific blocker and retry. Never bypass isolation, use sudo for the mission, or run an unrestricted fallback. The mission imports its own private committed snapshot, takes a baseline, generates one narrow edit at a time, stages a candidate, runs the test, and repeats or adapts. CLI stdout is a JSON report, and stderr displays stage/attempt events. It reports `checks-passed`, `checks-passed-review-required` (green baseline), `blocked`, `interrupted`, or `exhausted`. `checks-passed` is evidence about the configured checker, not a guarantee of all objective requirements. Green-baseline changes require separate human acceptance. No model statement alone grants completion.
+
+Resume with the persisted ID printed in the event stream:
+
+```bash
+pwaf status MISSION_UUID
+pwaf resume MISSION_UUID --confirm
+```
+
+The deadline is absolute from mission creation; elapsed time while stopped counts. Inference reservations are persisted before dispatch, so interrupted inference consumes an attempt. A persisted pending candidate is rechecked in a newly created read-only sandbox snapshot rather than replaying a write. No automatic replay of external effects. Unsupported, exhausted and terminal missions stay inspectable. Each private state root permits one active mission using a SQLite writer lock; JSON checkpoint replacement is atomic but not a power-loss durability guarantee. State and source snapshots are plaintext under `~/.local/state/pwaf` and are not automatically pruned. Review and remove obsolete mission directories manually after stopping the engine.
+
+On completion, the reported `resultDir` is a private source copy (not a deployment or Git merge). The original repository and protected test source remain unchanged. Review it with `diff -ru ~/.local/state/pwaf/MISSION_UUID/base RESULT_DIRECTORY`. `resultHash` binds checker evidence to the exact file tree, and `filesChanged` lists final source digests. Recheck if the candidate is modified. Apply reviewed changes yourself; the prototype never promotes changes automatically.
+
+## Architecture and security scope
+
+- SDK: `createLocalEngineering()` exported by `@prompt-works/pwaf`; reuses `TaskStore`, `GovernancePolicy` and `IsolationGateway`. `run`, `doctor`, `status`, `resume` are explicit host calls. The production CLI cannot inject a test executor. Trusted SDK hosts can inject implementations; reports label non-default checkers/providers as `host-configured` and these results are not isolation certifications.
+- Direct Node HTTP loopback client: only `http://127.0.0.1:<port>/v1`; exact model ID; direct HTTP (no proxy lookup); no redirects or route fallback; bounded output and per-request timeout. No cloud provider, account login or network search used by this extension. No arbitrary tool execution by the LLM.
+- Host editing: allowlisted file IDs, exact current numbered ranges or whole text after rejected/repeated attempts, input/size validation and duplicate tree fingerprint rejection. Model cannot prescribe paths outside the host grant. Checker runs against a new copy; source snapshot integrity is validated on resume. The model never chooses its checker, credentials, permissions or commands. Model receives only explicit editable and context text plus bounded diagnostics.
+- OS validation: `/usr/bin/bwrap`, new namespaces/session, read-only candidate, clean environment, no host home, no external network, writable bounded tmpfs, no shell fallback, process-group termination on timeout/output cap. This has not been independently security-certified; the Linux host and system tools must be trusted, kernel sandbox support must be verified, and denial-of-service/resource limits beyond output/time/tmpfs remain incomplete. Never use as a hostile multi-tenant sandbox. A checker must not trust the candidate to self-report success; an isolated process still might manipulate its own tests at runtime. Separate host-authored acceptance tests are strongly recommended.
+- Context is character-budget bounded, not exact tokenizer accounting; select small files and tune context for model. No automated repository-wide planning, native multi-agent collaboration, background repair, model training, generated test acceptance, cloud fallback, Studio integration, or self-modifying deployment is asserted. This increment targets the smallest supported local engineering path and uses the existing framework as a base for later expansion.
+
+See `VERIFICATION.md` for measured regression results and feature mappings.
