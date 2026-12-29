@@ -30,6 +30,7 @@ export function Banner({version,model,providerStatus,exec,contexts=0}) {
  <${Text} color="cyanBright">FRAMEWORK SERVICES<//>
  <${Text} color="cyan">○ /journal · Obsidian reader<//>
  <${Text} color="cyan">○ /team · execution information<//>
+ <${Text} color="cyan">○ /engineering · local missions<//>
  <${Text} color="cyan">○ /connect codex · browser login<//>
  <${Text} color="cyan">○ /settings · session configuration<//>
  <${Text} dimColor>Journal queue: not connected<//>

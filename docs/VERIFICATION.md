@@ -24,3 +24,19 @@ No remote GitHub operation, new service, launcher, model download, or original d
 - Real Bubblewrap and GGUF inference remain unverified for the same reasons documented for alpha.1.
 
 - Actual alpha.1 to alpha.2 installation upgrade in temporary HOME passed, retaining the original Agency sentinel command/config and PWAF kernel state and both versioned releases. The new PWAF Studio and LEGAZY launchers were generated with versioned assets. No systemd service was installed.
+
+# Alpha.3 · Integrated local engineering verification
+
+## Measured during development
+
+- **33/33 focused regression tests passed**: the 27 retained alpha.2 checks and six new checks for model discovery/redirect refusal, real loopback HTTP pause and resume with strict host edit validation, persisted checkpoint inspection, redirected checkpoint refusal, authenticated production Studio routes, explicit checker-path protection, and durable blocked certification evidence for ambiguous model selection.
+- The end-to-end pause/resume fixture deliberately used scripted HTTP model responses and a host-configured checker executing actual Python assertions. It recorded one cancelled reserved attempt, a rejected malformed response, a valid whole-file repair, failed baseline, two identical passing checker tree hashes plus the exact candidate hash, and an unchanged original Git project. It is not evidence of live model intelligence or OS isolation.
+- Production Studio launched as a real local process; actual authenticated HTTP requests rejected missing bearer, missing same-origin header, foreign origin, absent confirmation, and endpoint substitution. Real local model discovery used the scripted loopback endpoint. The actual configured Bubblewrap checker refused execution in this environment, with zero inference attempts. CLI list/status observed the same saved mission.
+- Real desktop (1440×940) and mobile (390×844) Chromium checks exercised the engineering navigation, model discovery, readiness failure, confirmation cancellation, actual blocked mission and same-checkpoint resume. No JavaScript errors or horizontal mobile overflow observed. The browser test used an explicitly scripted model-list endpoint, not actual inference.
+- Real LEGAZY pseudo-terminal: /engineering displayed the shared checkpoint list in a fresh private HOME. No cloud login or live model generation was needed.
+- Alpha.2 → alpha.3 actual installer upgrade in a temporary HOME: both releases retained, original Agency command/state sentinels unchanged, alpha.2 blocked checkpoint visible with alpha.3 pwaf missions, new launcher points to alpha.3.
+- Direct live benchmark attempt against default http://127.0.0.1:8080/v1 reported ECONNREFUSED, zero of three cases passed and no model selected. Production Bubblewrap reported Failed to create NETLINK_ROUTE socket: Operation not permitted. No unrestricted fallback was run. The user's actual local GGUF model and hardware are not accessible in this environment.
+
+## Remaining verification
+
+Run pwaf benchmark --confirm on the target Linux host with its local server running. Select PWAF_LOCAL_MODEL if multiple IDs appear; optionally use PWAF_LOCAL_RESPONSE_FORMAT=json-object for explicitly selected compatible structured output. Three failed-baseline, double-passing results are required for a passing benchmark. The benchmark persists its JSON evidence in the PWAF state root. These small cases are not a general model reliability certification; the full inherited Studio suite, actual GNOME launch on target hardware, and security certification remain outstanding.

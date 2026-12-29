@@ -25,8 +25,18 @@ function request(base, suffix, {body, signal, key} = {}) {
     req.on('error', reject); req.end(data);
   });
 }
-export function createLocalEngineeringProvider({baseUrl, model, key = process.env.PWAF_LOCAL_API_KEY || ''}) {
+// The caller chooses a loopback endpoint. Never forward a credential via a redirect.
+export async function discoverLocalModels({baseUrl='http://127.0.0.1:8080/v1',key=process.env.PWAF_LOCAL_API_KEY||'',signal}={}){
+  const endpoint=localEndpoint(baseUrl);
+  const r=await request(endpoint,'/models',{key,signal:AbortSignal.any([AbortSignal.timeout(5000),...(signal?[signal]:[])])});
+  if(!Array.isArray(r.data))throw Error('Local endpoint returned an invalid model list');
+  const models=[...new Set(r.data.map(m=>m?.id).filter(id=>typeof id==='string'&&id.trim()&&id.length<=200&&!/[\x00-\x1f\x7f]/.test(id)))].slice(0,100);
+  if(!models.length)throw Error('Local server returned no usable model identifiers');
+  return {endpoint,models};
+}
+export function createLocalEngineeringProvider({baseUrl, model, responseFormat='schema',key = process.env.PWAF_LOCAL_API_KEY || ''}) {
   const base = localEndpoint(baseUrl);
+  if(!['schema','json-object'].includes(responseFormat))throw Error('Unsupported response format');
   if (typeof model !== 'string' || !model.trim() || model.length > 200) throw Error('Exact local model id required');
   return Object.freeze({
     async probe(signal) {
@@ -38,7 +48,7 @@ export function createLocalEngineeringProvider({baseUrl, model, key = process.en
       const started = performance.now();
       const r = await request(base, '/chat/completions', {key,signal,body:{model,stream:false,temperature:0,
         max_tokens:maxTokens, messages:[{role:'system',content:system},{role:'user',content:prompt}],
-        response_format:{type:'json_schema',json_schema:{name:'pwaf_engineering_edit',strict:true,schema}}}});
+        response_format:responseFormat==='json-object'?{type:'json_object'}:{type:'json_schema',json_schema:{name:'pwaf_engineering_edit',strict:true,schema}}}});
       if (r.model !== model) throw Error('Local response model identity mismatch');
       const choice = r.choices?.[0];
       if (choice?.finish_reason !== 'stop' || typeof choice.message?.content !== 'string') throw Error('Incomplete local generation');

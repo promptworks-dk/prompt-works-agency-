@@ -21,7 +21,7 @@ import {createFoundation} from './foundation.js';
 import {TraceCollector,securityDiagnostics} from './security-observability.js';
 const releaseVersion=JSON.parse(readFileSync(new URL('../../package.json',import.meta.url),'utf8')).version;
 const asset=name=>readFileSync(new URL('./studio/'+name,import.meta.url),'utf8');
-export function createStudio(config,{manager,token,queue,organizationPolicy,lifecycleFile,queueFile,providerIntelligence,toolEngine,memoryDirectory,scheduleAccess=false,knowledgeAccess=false,workflowReports=()=>[],journalsConfig,groundZerro,desktopHandoff}={}) {
+export function createStudio(config,{manager,token,queue,organizationPolicy,lifecycleFile,queueFile,providerIntelligence,toolEngine,memoryDirectory,scheduleAccess=false,knowledgeAccess=false,workflowReports=()=>[],journalsConfig,groundZerro,desktopHandoff,engineering}={}) {
   // Validate and load static assets before allocating framework resources.
   if(typeof token!=='string'||!/^[A-Za-z0-9._~-]{32,256}$/.test(token))throw new TypeError('Invalid API token');
   if(desktopHandoff!==undefined&&typeof desktopHandoff?.redeem!=='function')throw new TypeError('Invalid desktop handoff');
@@ -37,10 +37,10 @@ export function createStudio(config,{manager,token,queue,organizationPolicy,life
   const applicationRuntime=missionControl?createApplicationRuntimeManager({vault:journalsConfig.vault}):null;
   const journalCompose=journalsConfig?.vault?createJournalComposer(journalsConfig):undefined;
   const chatMission=journalCompose&&missionControl?createChatMission(journalsConfig,journalCompose,missionControl):undefined;
-  const server=createAgencyServer(framework.queue,{token,studio:{journal:scheduleAccess===true?groundZerro?.foundation.services.journal:null,...staticAssets,missionControl,applicationRuntime,documents:knowledgeAccess===true?groundZerro?.knowledge:null,overview,desktopHandoff,journalCompose,chatMission,journalImport:journalsConfig?.vault?createJournalDesktop(journalsConfig):undefined}});
+  const server=createAgencyServer(framework.queue,{token,studio:{journal:scheduleAccess===true?groundZerro?.foundation.services.journal:null,...staticAssets,missionControl,applicationRuntime,documents:knowledgeAccess===true?groundZerro?.knowledge:null,overview,desktopHandoff,engineering,journalCompose,chatMission,journalImport:journalsConfig?.vault?createJournalDesktop(journalsConfig):undefined}});
   let closing;
   async function shutdown(){
-    try{await server.close();try{await applicationRuntime?.close();}finally{await missionControl?.close();}}
+    try{await engineering?.close();await server.close();try{await applicationRuntime?.close();}finally{await missionControl?.close();}}
     finally{
       if(groundZerro)await groundZerro.close();
       else try{if(framework.close)await framework.close();else framework.queue.close();}
@@ -51,10 +51,10 @@ export function createStudio(config,{manager,token,queue,organizationPolicy,life
 }
 
 // Explicit persistent composition; Studio and research share one governed queue.
-export async function createResearchStudio(config,{directory,token,manager,scheduleAccess=false,knowledgeAccess=false,journalsConfig,desktopHandoff,...options}={}) {
+export async function createResearchStudio(config,{directory,token,manager,scheduleAccess=false,knowledgeAccess=false,journalsConfig,desktopHandoff,engineering,...options}={}) {
   const groundZerro=await createGroundZerro(config,{directory,manager,...options});
   try {
-    const studio=createStudio(config,{token,groundZerro,scheduleAccess,workflowReports:groundZerro.workflowSummaries,knowledgeAccess,journalsConfig,desktopHandoff});
+    const studio=createStudio(config,{token,groundZerro,scheduleAccess,workflowReports:groundZerro.workflowSummaries,knowledgeAccess,journalsConfig,desktopHandoff,engineering});
     return {...studio,groundZerro};
   } catch(error) { await groundZerro.close(); throw error; }
 }

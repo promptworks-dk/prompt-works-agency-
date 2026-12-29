@@ -16,19 +16,44 @@ const limit=(v,d,min,max)=>{v=v??d;if(!Number.isSafeInteger(v)||v<min||v>max)thr
 const text=(v,max)=>{if(typeof v!=='string'||!v.trim()||v.length>max||v.includes('\0'))throw Error('Invalid text field');return v;};
 const paths=(arr,max,verify)=>{if(!Array.isArray(arr)||arr.length>max||new Set(arr).size!==arr.length)throw Error('Invalid path list');return arr.map(verify);};
 export function validateEngineeringConfig(input){
-  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['project','objective','editable','context','test','baseUrl','model','attempts','wallMs','requestMs','testMs','maxTokens','contextChars'].includes(k)))throw Error('Unknown or invalid mission configuration');
+  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['project','objective','editable','context','test','baseUrl','model','attempts','wallMs','requestMs','testMs','maxTokens','contextChars','responseFormat'].includes(k)))throw Error('Unknown or invalid mission configuration');
+  const responseFormat=input.responseFormat??'schema';if(!['schema','json-object'].includes(responseFormat))throw Error('Invalid response format');
   const editable=paths(input.editable,8,editablePath);if(!editable.length)throw Error('At least one explicitly editable source file required');
   const context=paths(input.context??[],8,checkedPath);if(context.some(p=>editable.includes(p)))throw Error('Context overlaps editable files');
   if(!Array.isArray(input.test)||!input.test.length||input.test.length>24||input.test.some(x=>typeof x!=='string'||!x.length||x.length>512||x.includes('\0')))throw Error('Host test argv required');
   if(!/^(?:[a-zA-Z0-9_.-]+|\/usr\/(?:local\/)?bin\/[a-zA-Z0-9_.-]+|\/bin\/[a-zA-Z0-9_.-]+)$/.test(input.test[0])||input.test[0].startsWith('-'))throw Error('Test executable must be on sandbox system PATH');
+  // A checker passed as an argv path must never be directly writable by the model.
+  // Transitive imports/acceptance design remain the operator's responsibility.
+  const checkerArgs=input.test.slice(1).map(arg=>arg.startsWith('/workspace/')?arg.slice(11):arg.replace(/^\.\//,''));
+  if(checkerArgs.some(arg=>editable.includes(arg)))throw Error('Acceptance checker path overlaps editable grant');
   return {project:path.resolve(text(input.project,1000)),objective:text(input.objective,4000),editable,context,test:[...input.test],
-    baseUrl:localEndpoint(input.baseUrl??'http://127.0.0.1:8080/v1'),model:text(input.model,200),
+    responseFormat,baseUrl:localEndpoint(input.baseUrl??'http://127.0.0.1:8080/v1'),model:text(input.model,200),
     attempts:limit(input.attempts,8,1,24),wallMs:limit(input.wallMs,1800000,1000,7200000),requestMs:limit(input.requestMs,600000,500,900000),
     testMs:limit(input.testMs,60000,500,300000),maxTokens:limit(input.maxTokens,1800,128,4096),contextChars:limit(input.contextChars,16000,2000,48000)};
 }
-function prepareRoot(root){fs.mkdirSync(root,{recursive:true,mode:0o700});const resolved=fs.realpathSync(root);const st=fs.statSync(resolved);if(st.uid!==process.getuid()||(st.mode&0o077)!==0)throw Error('State directory must be private and operator-owned (0700)');return resolved;}
-function lock(root){const db=new DatabaseSync(path.join(root,'engineering-lock.db'));try{db.exec('PRAGMA busy_timeout=0; BEGIN IMMEDIATE;');}catch(e){db.close();throw Error('Another local engineering operation owns this state root',{cause:e});}return ()=>{try{db.exec('ROLLBACK');}finally{db.close();}};}
-function locations(root,id){if(!UUID.test(id))throw Error('Invalid mission id');const dir=path.join(root,id);return {dir,base:path.join(dir,'base'),store:new TaskStore(dir)};}
+function prepareRoot(root){fs.mkdirSync(root,{recursive:true,mode:0o700});const st=fs.lstatSync(root);const resolved=fs.realpathSync(root);if(!st.isDirectory()||st.uid!==process.getuid()||(st.mode&0o077)!==0)throw Error('State directory must be private and operator-owned (0700)');return resolved;}
+function lock(root){const file=path.join(root,'engineering-lock.db');
+  try{const st=fs.lstatSync(file);if(!st.isFile()||st.uid!==process.getuid())throw Error('Refusing redirected or foreign engineering lock');}
+  catch(e){if(e.code!=='ENOENT')throw e;}
+  const db=new DatabaseSync(file);try{db.exec('PRAGMA busy_timeout=0; BEGIN IMMEDIATE;');}catch(e){db.close();throw Error('Another local engineering operation owns this state root',{cause:e});}return ()=>{try{db.exec('ROLLBACK');}finally{db.close();}};}
+function locations(root,id){if(typeof id!=='string'||!UUID.test(id))throw Error('Invalid mission id');const dir=path.join(root,id);return {dir,base:path.join(dir,'base'),store:new TaskStore(dir)};}
+function privateEntry(file,kind){
+  const stat=fs.lstatSync(file);
+  if(stat.uid!==process.getuid()||(stat.mode&0o077)!==0||!(kind==='directory'?stat.isDirectory():stat.isFile()))throw Error('Refusing redirected or foreign mission checkpoint');
+  return stat;
+}
+async function loadMission(loc,id){
+  privateEntry(loc.dir,'directory');if(privateEntry(path.join(loc.dir,id+'.json'),'file').size>2*1024*1024)throw Error('Mission checkpoint exceeds 2 MiB');
+  return loc.store.load(id);
+}
+export function engineeringSummary(s){
+  const c=s.config??{};
+  return {id:s.id,status:s.status,phase:s.phase,objective:c.objective,project:c.project,model:c.model,endpoint:c.baseUrl,responseFormat:c.responseFormat??'schema',
+    attempts:s.attemptsUsed,maxAttempts:c.attempts,deadline:s.deadline,lastEvent:s.lastEvent??s.phase,createdAt:s.createdAt,updatedAt:s.updatedAt,
+    baseline:s.baseline??null,checks:s.checks??[],attemptLog:s.attemptLog??[],resultDir:s.resultDir??null,resultHash:s.resultHash??null,filesChanged:s.filesChanged??[],
+    snapshot:s.snapshot,verificationBackend:s.verificationBackend,inferenceBackend:s.inferenceBackend,lastEvidence:s.lastEvidence??null,
+    grant:{editable:c.editable,context:c.context,test:c.test}};
+}
 function fileViews(config,base,edits){return config.editable.map((file,i)=>({id:`f${i+1}`,file,content:Object.hasOwn(edits,file)?edits[file]:sourceText(base,file)}));}
 function cleanText(s){return String(s??'').replace(/[\x00-\x08\x0b-\x1f\x7f]/g,'').slice(-4000);}
 function schema(views){return {type:'object',properties:{file:{type:'string',enum:views.map(f=>f.id)},start:{type:'integer'},end:{type:'integer'},replacement:{type:'string'}},required:['file','start','end','replacement'],additionalProperties:false};}
@@ -69,15 +94,17 @@ function fingerprint(edits){return digest(JSON.stringify(Object.entries(edits).s
 const terminal=new Set(['checks-passed','checks-passed-review-required','exhausted']);
 
 // Trusted host-level extension. Production CLI never injects test doubles.
-export function createLocalEngineering({root=DEFAULT_ROOT(),providerFactory=createLocalEngineeringProvider,checker,onEvent=()=>{}}={}){
+export function createLocalEngineering({root=DEFAULT_ROOT(),providerFactory=createLocalEngineeringProvider,checker,localKey,onEvent=()=>{}}={}){
   const verificationBackend=checker===undefined?'bubblewrap':'host-configured';
   const inferenceBackend=providerFactory===createLocalEngineeringProvider?'local-loopback-http':'host-configured';
   checker??=createSandboxChecker();
   const r=()=>prepareRoot(root);
   const notify=(s,event)=>{try{onEvent({id:s.id,event,attempt:s.attemptsUsed,status:s.status,detail:cleanText(s.lastEvidence)});}catch{/* observers cannot break execution */}};
-  async function save(s,store,event){s.updatedAt=new Date().toISOString();await store.save(s);notify(s,event);}
+  async function save(s,store,event){s.updatedAt=new Date().toISOString();s.lastEvent=event;await store.save(s);notify(s,event);}
   async function drive(s,loc,signal){
-    const c=validateEngineeringConfig(s.config);const provider=providerFactory(c);
+    const c=validateEngineeringConfig(s.config);const provider=providerFactory(localKey===undefined?c:{...c,key:localKey});
+    privateEntry(loc.base,'directory');
+    if(!s.edits||Object.keys(s.edits).some(file=>!c.editable.includes(file)||typeof s.edits[file]!=='string'||Buffer.byteLength(s.edits[file])>16000))throw Error('Checkpoint edit outside authorized grant');
     if(treeDigest(loc.base)!==s.snapshot.treeHash)throw Error('Committed snapshot integrity mismatch; mission cannot resume');
     const policy=new GovernancePolicy({maxSteps:c.attempts,maxDurationMs:c.wallMs});policy.authorize([],c.attempts,c.wallMs);
     const persist=event=>save(s,loc.store,event);
@@ -139,17 +166,34 @@ export function createLocalEngineering({root=DEFAULT_ROOT(),providerFactory=crea
   }
   return Object.freeze({
     async run(config,{confirm=false,signal}={}){
-      if(confirm!==true)throw Error('Explicit host approval required');const c=validateEngineeringConfig(config);const stateRoot=r();const release=lock(stateRoot);
-      try{const id=randomUUID();const loc=locations(stateRoot,id);fs.mkdirSync(loc.dir,{mode:0o700});const snapshot=importCommitted(c.project,loc.base);
+      if(confirm!==true)throw Error('Explicit host approval required');signal?.throwIfAborted();const c=validateEngineeringConfig(config);const stateRoot=r();const release=lock(stateRoot);
+      try{const id=randomUUID();const loc=locations(stateRoot,id);fs.mkdirSync(loc.dir,{mode:0o700});let created=false;try{const snapshot=importCommitted(c.project,loc.base);
         const s={schema:1,framework:'pwaf',id,config:c,snapshot,status:'running',phase:'baseline',mode:'range',attemptsUsed:0,edits:{},seen:[],attemptLog:[],checks:[],baseline:null,verificationBackend,inferenceBackend,deadline:Date.now()+c.wallMs,createdAt:new Date().toISOString()};
         // Validate context before sending anything. Missing editable files may be created; read-only context must exist.
         for(const file of c.context)if(sourceText(loc.base,file)===null)throw Error(`Missing context file ${file}`);
-        promptFor(c,loc.base,s.edits,'range',null);await save(s,loc.store,'created');return await drive(s,loc,signal);
+        promptFor(c,loc.base,s.edits,'range',null);await save(s,loc.store,'created');created=true;return await drive(s,loc,signal);
+        }finally{if(!created)fs.rmSync(loc.dir,{recursive:true,force:true});}
       }finally{release();}
     },
-    async resume(id,{confirm=false,signal}={}){if(confirm!==true)throw Error('Explicit host approval required');const stateRoot=r(),release=lock(stateRoot);try{const loc=locations(stateRoot,id);const s=await loc.store.load(id);if(s.schema!==1||s.framework!=='pwaf'||s.id!==id||s.verificationBackend!==verificationBackend||s.inferenceBackend!==inferenceBackend)throw Error('Invalid mission checkpoint or changed backend');if(terminal.has(s.status))return s;return await drive(s,loc,signal);}finally{release();}},
-    async status(id){const loc=locations(r(),id);const s=await loc.store.load(id);if(s.framework!=='pwaf'||s.schema!==1||s.id!==id)throw Error('Not a PWAF mission checkpoint');return s;},
-    async doctor(config,{signal}={}){const c=validateEngineeringConfig(config);const stateRoot=r();const cwd=fs.mkdtempSync(path.join(stateRoot,'doctor-'));const provider=providerFactory(c);try{
+    async resume(id,{confirm=false,signal}={}){if(confirm!==true)throw Error('Explicit host approval required');signal?.throwIfAborted();const stateRoot=r(),release=lock(stateRoot);try{const loc=locations(stateRoot,id);const s=await loadMission(loc,id);if(s.schema!==1||s.framework!=='pwaf'||s.id!==id||s.verificationBackend!==verificationBackend||s.inferenceBackend!==inferenceBackend)throw Error('Invalid mission checkpoint or changed backend');if(terminal.has(s.status))return s;return await drive(s,loc,signal);}finally{release();}},
+    async status(id){const loc=locations(r(),id);const s=await loadMission(loc,id);if(s.framework!=='pwaf'||s.schema!==1||s.id!==id)throw Error('Not a PWAF mission checkpoint');return s;},
+    async list({limit=100,offset=0}={}){
+      if(!Number.isSafeInteger(limit)||limit<1||limit>100||!Number.isSafeInteger(offset)||offset<0)throw Error('Invalid mission list window');
+      const stateRoot=r(),entries=[];
+      for(const entry of fs.readdirSync(stateRoot,{withFileTypes:true})){
+        if(!UUID.test(entry.name)||!entry.isDirectory())continue;
+        try{const loc=locations(stateRoot,entry.name);const stat=privateEntry(path.join(loc.dir,entry.name+'.json'),'file');entries.push({id:entry.name,mtime:stat.mtimeMs});}catch{/* incomplete or unowned checkpoint */}
+      }
+      entries.sort((a,b)=>b.mtime-a.mtime||a.id.localeCompare(b.id));
+      const missions=[];let unreadable=0;
+      for(const {id} of entries.slice(offset,offset+limit)){
+        try{const s=await loadMission(locations(stateRoot,id),id);if(s.framework!=='pwaf'||s.schema!==1||s.id!==id)throw Error('Invalid checkpoint');
+          const summary=engineeringSummary(s);delete summary.checks;delete summary.attemptLog;delete summary.grant;delete summary.snapshot;delete summary.filesChanged;delete summary.baseline;delete summary.lastEvidence;missions.push(summary);
+        }catch{unreadable++;}
+      }
+      return {missions,total:entries.length,offset,limit,unreadable};
+    },
+    async doctor(config,{signal}={}){const c=validateEngineeringConfig(config);const stateRoot=r();const cwd=fs.mkdtempSync(path.join(stateRoot,'doctor-'));const provider=providerFactory(localKey===undefined?c:{...c,key:localKey});try{
       const [inference,isolation]=await Promise.allSettled([provider.probe(AbortSignal.any([AbortSignal.timeout(5000),...(signal?[signal]:[])])),checker.probe(cwd,c.test,AbortSignal.any([AbortSignal.timeout(5000),...(signal?[signal]:[])]))]);
       return {ready:inference.status==='fulfilled'&&isolation.status==='fulfilled',inference:inference.status==='fulfilled'?inference.value:{error:cleanText(inference.reason.message)},isolation:isolation.status==='fulfilled'?isolation.value:{error:cleanText(isolation.reason.message)}};
     }finally{fs.rmSync(cwd,{recursive:true,force:true});}}

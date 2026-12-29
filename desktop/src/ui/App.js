@@ -420,6 +420,22 @@ export function App({ cfg, client, auth, exec = 'ask', initialSystem = '', resum
         if (!vault) { say('Set PWAF_DESKTOP_VAULT to your Obsidian vault path before launch.'); break; }
         try { const {readJournal}=await import('../../ground-zerro/journal-intake.mjs'); const snapshot=await readJournal(vault); say(snapshot.original.slice(-3000)); } catch(e) { say(`Journal unavailable: ${e.message}`); } break;
       }
+      case 'engineering': {
+        try {
+          const {createLocalEngineering,engineeringSummary}=await import('../../../src/engineering/index.js');
+          const {dirname}=await import('node:path');
+          const {homedir}=await import('node:os');
+          if(process.env.PWAF_DESKTOP_PROFILE!==homedir())throw Error('Launch through pwaf legazy');
+          const engine=createLocalEngineering({root:dirname(homedir())});
+          if(arg.trim()){
+            const state=engineeringSummary(await engine.status(arg.trim()));
+            say(JSON.stringify({id:state.id,status:state.status,phase:state.phase,attempts:state.attempts,maxAttempts:state.maxAttempts,lastEvidence:state.lastEvidence,resultDir:state.resultDir,resultHash:state.resultHash},null,2));
+          }else{
+            const data=await engine.list({limit:12});
+            say(['PWAF local engineering · '+data.total+' checkpoints',...data.missions.map(m=>m.id+' · '+m.status+' · '+m.attempts+'/'+m.maxAttempts+' · '+String(m.objective).slice(0,100)),'/engineering MISSION_ID — inspect evidence','Start or resume via Agency Studio → Autonomous Engineering, or pwaf run / pwaf resume --confirm.'].join('\n'));
+          }
+        }catch(e){say('Engineering unavailable: '+e.message);}break;
+      }
       case 'team': { say('Autonomous Journal scheduler is not connected. Use prompt-works agents list to inspect framework profiles.'); break; }
       case 'help': case '?': {
         const active = client.parseTarget(state.model);

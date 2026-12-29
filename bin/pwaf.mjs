@@ -7,14 +7,17 @@ import {defaultStateRoot} from '../src/paths.js';
 import {launchDesktop} from '../src/desktop.js';
 const version=JSON.parse(fs.readFileSync(new URL('../package.json',import.meta.url),'utf8')).version;
 import {createLocalEngineering} from '../src/engineering/index.js';
+import {discoverLocalModels} from '../src/engineering/provider.js';
 const args=process.argv.slice(2);const command=args.shift();const signal=new AbortController();
 process.once('SIGINT',()=>signal.abort(Error('Interrupted by operator')));process.once('SIGTERM',()=>signal.abort(Error('Terminated by operator')));
-const help=`PWAF · PromptWorks Agency Framework\n\n  pwaf --version\n  pwaf paths\n  pwaf studio [--open]\n  pwaf legazy [arguments]\n  pwaf journal-setup\n  pwaf benchmark --confirm\n  pwaf doctor CONFIG.json\n  pwaf run CONFIG.json --confirm\n  pwaf resume MISSION_ID --confirm\n  pwaf status MISSION_ID\n\nRun only committed source; model sees explicitly selected files. The checker uses Bubblewrap without external network access; no unrestricted fallback.\nSee docs/ENGINEERING.md for configuration and live benchmark.\n`;
+const help=`PWAF · PromptWorks Agency Framework\n\n  pwaf --version\n  pwaf paths\n  pwaf models\n  pwaf missions\n  pwaf studio [--open]\n  pwaf legazy [arguments]\n  pwaf journal-setup\n  pwaf benchmark --confirm\n  pwaf doctor CONFIG.json\n  pwaf run CONFIG.json --confirm\n  pwaf resume MISSION_ID --confirm\n  pwaf status MISSION_ID\n\nRun only committed source; model sees explicitly selected files. The checker uses Bubblewrap without external network access; no unrestricted fallback.\nSee docs/ENGINEERING.md for configuration and live benchmark.\n`;
 const report=s=>({id:s.id,status:s.status,phase:s.phase,attempts:s.attemptsUsed,snapshot:s.snapshot,baseline:s.baseline,checks:s.checks,attemptLog:s.attemptLog,resultDir:s.resultDir,resultHash:s.resultHash,filesChanged:s.filesChanged,verificationBackend:s.verificationBackend,inferenceBackend:s.inferenceBackend,lastEvidence:s.lastEvidence});
 try{
   if(!command||['help','--help','-h'].includes(command)){console.log(help);}
   else if(command==='--version'||command==='version'){if(args.length)throw Error('Unexpected arguments');console.log('PWAF '+version);}
   else if(command==='paths'){if(args.length)throw Error('Unexpected arguments');console.log(JSON.stringify({framework:'pwaf',version,state:defaultStateRoot(),entry:fileURLToPath(import.meta.url),servicesManaged:[]},null,2));}
+  else if(command==='models'){if(args.length)throw Error('Usage: pwaf models');console.log(JSON.stringify(await discoverLocalModels({baseUrl:process.env.PWAF_LOCAL_URL??'http://127.0.0.1:8080/v1',signal:signal.signal}),null,2));}
+  else if(command==='missions'){if(args.length)throw Error('Usage: pwaf missions');console.log(JSON.stringify(await createLocalEngineering().list(),null,2));}
   else if(['studio','legazy','journal-setup'].includes(command)){process.exitCode=await launchDesktop(command,args,signal.signal);}
   else if(command==='benchmark'){
     if(args.length!==1||args[0]!=='--confirm')throw Error('Usage: pwaf benchmark --confirm');

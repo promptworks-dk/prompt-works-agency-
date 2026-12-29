@@ -68,6 +68,34 @@ export function createAgencyServer(queue,{token,studio,dataScope,readOnly=false}
     if(actual.length!==expected.length||!timingSafeEqual(actual,expected)){send(401,{error:'Unauthorized'});return;}
     try{
       if(readOnly&&req.method!=='GET'){send(403,{error:'Read only'});return;}
+      // Explicit operator-only engineering routes. No path, command, credential or
+      // execution action is accepted through ordinary G0 chat.
+      if(studio?.engineering && (req.url==='/engineering'||req.url.startsWith('/engineering/')||req.url.startsWith('/engineering?'))){
+        try{
+          const bridge=studio.engineering;
+          if(req.method==='GET'){
+            if(req.url==='/engineering/models'){send(200,await bridge.models());return;}
+            if(req.url==='/engineering'||/^\/engineering\?offset=\d{1,9}$/.test(req.url)){
+              const offset=Number(new URL(req.url,'http://localhost').searchParams.get('offset')??0);
+              send(200,await bridge.overview({offset}));return;
+            }
+            const match=/^\/engineering\/missions\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/.exec(req.url);
+            if(match){send(200,await bridge.status(match[1]));return;}
+          }
+          if(req.method==='POST'&&['/engineering','/engineering/doctor'].includes(req.url)){
+            if(req.headers['content-type']!=='application/json'){send(415,{error:'JSON required'});return;}
+            // Browser mutations must include the same-origin header. Bearer alone
+            // remains required and checked above, including non-browser clients.
+            if(req.headers.origin!==`http://127.0.0.1:${server.address().port}`){send(403,{error:'Explicit local origin required'});return;}
+            const chunks=[];let size=0;
+            for await(const chunk of req){size+=chunk.length;if(size>65536){send(413,{error:'Body too large'});return;}chunks.push(chunk);}
+            let body;try{body=JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{send(400,{error:'Invalid JSON'});return;}
+            if(req.url==='/engineering/doctor'){send(200,await bridge.doctor(body));return;}
+            send(202,await bridge.action(body));return;
+          }
+          send(404,{error:'Engineering route not found'});
+        }catch(e){send(409,{error:String(e.message??e).slice(0,2000)});}return;
+      }
       if(studio && req.method==='POST' && ['/g0/transcribe','/g0/speak'].includes(req.url))return await voiceRequest(req,res,send);
       if(dataScope)return await dataRequest(req,send,dataScope);
       if(studio && req.method==='GET' && req.url==='/g0/models'){try{send(200,{models:await listG0Models()});}catch{send(503,{error:'Ollama unavailable'});}return;}

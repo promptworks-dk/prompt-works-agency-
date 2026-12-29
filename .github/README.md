@@ -4,11 +4,11 @@
 
 # PWAF — PromptWorks Agency Framework
 
-**GROUND ZERRO · AGENCY STUDIO · LEGAZY**
+**GROUND ZERRO · AGENCY STUDIO · LEGAZY · LOCAL ENGINEERING**
 
 An independent, source-available agentic engineering framework for local AI development.
 
-[![Version](https://img.shields.io/badge/version-0.1.0--alpha.2-00CFEF?style=flat-square&labelColor=08131A)](../README.md)
+[![Version](https://img.shields.io/badge/version-0.1.0--alpha.3-00CFEF?style=flat-square&labelColor=08131A)](../README.md)
 [![Node](https://img.shields.io/badge/Node-24%20recommended-00CFEF?style=flat-square&labelColor=08131A)](../README.md)
 [![License](https://img.shields.io/badge/license-source--available-F9C430?style=flat-square&labelColor=08131A)](../LICENSE)
 
@@ -87,7 +87,7 @@ pwaf legazy --provider ollama chat</pre>
 
 ## Engineering kernel
 
-A separate local-only execution engine designed to make model reliability a host-controlled property, rather than relying on model self-assessment.
+The new **Autonomous Engineering** console connects Studio directly to the local-only execution engine. The CLI, Studio and LEGAZY inspection share persisted checkpoints. The model never chooses its own authority or acceptance criterion.
 
 ```mermaid
 flowchart TD
@@ -108,6 +108,8 @@ pwaf resume MISSION_UUID --confirm
 
 For real missions, install Bubblewrap and run a compatible local llama.cpp model server. Use the actual model identifier. No weights are bundled. The kernel does not require the desktop's cloud providers or automatically fall back to them. Local abliterated models may be connected through the compatible inference endpoint, but their live engineering performance is not yet certified.
 
+Open Agency Studio → Autonomous Engineering to discover local models, check readiness, approve a mission and inspect its recorded checks. Use `pwaf models` and `pwaf missions` from the terminal. `pwaf benchmark --confirm` runs the real three-case test against your configured local server and saves a private evidence report.
+
 [Engineering guide and benchmark](../docs/ENGINEERING.md)
 
 ## SDK and architecture
@@ -127,11 +129,11 @@ import {
 | [test](../test) | Focused regression tests |
 | [install.sh](../install.sh) | Per-user installation and launchers |
 
-The desktop and engineering kernel are separate execution paths in alpha.2. Unifying them, validating real local models, and expanding end-to-end coverage are future engineering milestones.
+Alpha.3 connects the dedicated Studio engineering console to the kernel and exposes shared checkpoint inspection in LEGAZY. The inherited ordinary chat and journal routes remain separate. Real local-model benchmarks and broader end-to-end coverage are future verification milestones.
 
 ## Proof and limitations
 
-- **27/27 focused regression tests passed** in the alpha.2 release.
+- **33/33 focused regression tests passed** in the alpha.3 release (including actual authenticated Studio HTTP and pause/resume integration tests with scripted model fixtures).
 - Real local Studio HTTP and desktop/mobile Chromium smoke checks; real LEGAZY pseudo-terminal smoke check.
 - Actual GNOME launching on the target device, user-provider sign-in, a complete inherited desktop test suite, Bubblewrap on the target host and real CPU-only GGUF benchmarks remain unverified.
 

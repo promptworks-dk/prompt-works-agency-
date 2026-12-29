@@ -55,6 +55,7 @@ export function HelpPanel({ version, activeProvider, activeModel, fallbackEnable
           <${Row} command="/settings" description="show Legacy profile and settings" />
           <${Row} command="/journal" description="read configured Obsidian journal" />
           <${Row} command="/team" description="show execution integration status" />
+          <${Row} command="/engineering [ID]" description="inspect shared local engineering checkpoints" />
           <${Row} command="/connect codex" description="official Codex browser login" />
           <${Row} command="/connect ollama" description="install/start Ollama, verify Qwen, select it" />
           <${Row} command="/model ollama:<model>" description="switch local model" />

@@ -27,6 +27,7 @@ $('refresh').onclick=()=>safe(refresh);$('submit').onclick=()=>safe(async()=>{sh
 
 // Never interpret retrieved content as markup or agent instructions.
 function clearEvidence(){
+  engClear();
   clearG0Chat();
   clearRuntimeEvidence();
   renderJournals(null);
@@ -892,3 +893,143 @@ async function refreshRuntimes(force=false){
 }
 $('runtimeRefresh').onclick=()=>void refreshRuntimes(true);
 setInterval(()=>{if(document.visibilityState==='visible'&&$('token').value&&$('missionControl').getClientRects().length)void refreshRuntimes();},2500);
+
+// PWAF alpha.3: operator-approved local engineering, shared with the PWAF CLI.
+// All retrieved diagnostics are text; never interpret model output as HTML or commands.
+let engSelection=null,engState=null,engOverview=null,engOffset=0,engBusy=false,engPolling=false,engEpoch=0;
+const engTerminal=new Set(['checks-passed','checks-passed-review-required','exhausted']);
+const engLabels={'starting':'Preparing snapshot','running':'Running','stopping':'Pausing','interrupted':'Paused / interrupted','blocked':'Blocked','exhausted':'Budget exhausted','checks-passed':'Checks passed','checks-passed-review-required':'Checks passed · review required','failed-to-start':'Could not start'};
+const engLabel=s=>engLabels[s]||s||'Pending';
+function engFeedback(message,error=false){$('engFeedback').textContent=message;$('engFeedback').dataset.error=String(error);}
+async function engRequest(route,method='GET',body){
+  const session=generation;const response=await fetch(route,{method,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000),headers:{authorization:'Bearer '+$('token').value,'content-type':'application/json'},...(body!==undefined?{body:JSON.stringify(body)}:{})});
+  if(session!==generation)throw Error('Disconnected');
+  const data=await response.json();if(session!==generation)throw Error('Disconnected');
+  if(!response.ok)throw Error(data.error||'Engineering request failed: '+response.status);
+  return data;
+}
+function engControls(){
+  const connected=!!$('token').value&&!!engOverview;const active=engOverview?.active;
+  for(const id of ['engDiscover','engDoctor','engStart'])$(id).disabled=!connected||engBusy||!!active;
+  $('engStop').disabled=!connected||engBusy||!active||active.status==='stopping';
+  $('engResume').disabled=!connected||engBusy||!!active||!engState||engState.id!==engSelection||engTerminal.has(engState.status)||engState.deadline<=Date.now();
+  $('engPrev').disabled=!connected||engOffset===0;
+  $('engNext').disabled=!connected||engOffset+50>=(engOverview?.total??0);
+}
+function engClear(){
+  engEpoch++;engSelection=null;engState=null;engOverview=null;engOffset=0;engBusy=false;engPolling=false;
+  $('engConnection').textContent='Disconnected';$('engConnection').dataset.state='idle';$('engMissions').replaceChildren();$('engCount').textContent='—';$('engPage').textContent='';
+  $('engInspector').hidden=true;$('engOperationState').textContent='None';$('engOperationDetail').textContent='';$('engReadiness').hidden=true;$('engModelNote').textContent='Uses the endpoint set by PWAF_LOCAL_URL. No remote or automatic provider fallback.';$('engModels').replaceChildren();engFeedback('');engControls();
+}
+function engConfig(){
+  if(!$('engForm').reportValidity())throw Error('Complete the required mission fields');
+  let test;try{test=JSON.parse($('engTest').value);}catch{throw Error('Acceptance checker must be a JSON array, for example ["python3","verify.py"]');}
+  const lines=id=>$(id).value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  return {project:$('engProject').value.trim(),objective:$('engObjective').value.trim(),editable:lines('engEditable'),context:lines('engContext'),test,
+    model:$('engModel').value.trim(),baseUrl:$('engEndpoint').value,responseFormat:$('engFormat').value,attempts:Number($('engAttempts').value),
+    wallMs:Number($('engWall').value)*60000,requestMs:Number($('engRequest').value)*1000,testMs:Number($('engCheckTime').value)*1000,maxTokens:Number($('engTokens').value),contextChars:Number($('engContextChars').value)};
+}
+function engNode(tag,text,cls){const node=document.createElement(tag);if(text!==undefined)node.textContent=String(text);if(cls)node.className=cls;return node;}
+function engRecord(title,text,status){const detail=engNode('details',undefined,'eng-record');detail.dataset.state=status||'';detail.append(engNode('summary',title),engNode('pre',text||'No additional output'));return detail;}
+function engRenderMission(s){
+  engState=s;$('engInspector').hidden=!s;if(!s){engControls();return;}
+  $('engTitle').textContent=s.objective||s.id;$('engStatus').textContent=engLabel(s.status);$('engStatus').dataset.state=s.status;
+  $('engMeta').textContent=s.id+' · '+s.model+' · '+s.endpoint+' · '+(s.lastEvent??s.phase)+' · '+(s.updatedAt??'');
+  const baseline=s.baseline?.status??'Not recorded',check=s.checks?.at(-1)?.status??'Not recorded';
+  const repeated=s.checks?.at(-1)?.repeat===true?check:'Not recorded';
+  const stage=(label,value,state)=>{const box=engNode('div',label,'eng-stage');box.dataset.state=state;box.append(engNode('strong',value));return box;};
+  $('engStages').replaceChildren(
+    stage('Baseline',baseline,s.baseline?'recorded':s.phase==='baseline'&&s.status==='running'?'active':s.status==='blocked'?'blocked':'idle'),
+    stage('Model edits',s.attempts+' / '+s.maxAttempts,s.phase==='infer-pending'&&s.status==='running'?'active':s.attempts?'recorded':'idle'),
+    stage('Candidate check',check,check==='passed'?'recorded':['failed','blocked'].includes(check)?'blocked':s.phase==='candidate-pending'&&s.status==='running'?'active':'idle'),
+    stage('Confirmation',repeated,s.resultHash?'recorded':repeated==='failed'||repeated==='blocked'?'blocked':'idle'));
+  $('engAttemptLabel').textContent='Attempt budget used: '+s.attempts+' / '+s.maxAttempts+' · deadline '+new Date(s.deadline).toLocaleString();
+  $('engAttemptBar').max=s.maxAttempts||1;$('engAttemptBar').value=s.attempts||0;
+  $('engLastEvidence').textContent=s.lastEvidence||'No recorded diagnostics yet.';
+  const chunks=[];if(s.baseline)chunks.push(engRecord('Baseline · '+s.baseline.status,s.baseline.output,s.baseline.status));
+  for(const c of s.checks??[])chunks.push(engRecord((c.repeat?'Confirmation':'Candidate')+' · attempt '+c.attempt+' · '+c.status+' · '+(c.elapsedMs??'—')+' ms',(c.output||'')+'\nTree: '+(c.treeHash??'—'),c.status));
+  $('engChecks').replaceChildren(...(chunks.length?chunks:[engNode('p','No checker evidence yet.','eng-hint')]));
+  $('engAttemptsLog').replaceChildren(...((s.attemptLog??[]).length?s.attemptLog.map(a=>engRecord('Attempt '+a.attempt+' · '+a.mode+' · '+a.status,(a.file?'File: '+a.file+'\n':'')+(a.detail??'')+(a.elapsedMs!=null?'\nInference: '+a.elapsedMs+' ms':'')+(a.usage?'\nReported tokens: '+JSON.stringify(a.usage):''),a.status)): [engNode('p','No model attempts yet.','eng-hint')]));
+  $('engGrant').textContent=JSON.stringify({project:s.project,grant:s.grant,snapshot:s.snapshot,verificationBackend:s.verificationBackend,inferenceBackend:s.inferenceBackend,responseFormat:s.responseFormat},null,2);
+  $('engResult').hidden=!s.resultDir;$('engResult').dataset.state=s.status;
+  $('engResult').textContent=s.resultDir?(s.status==='checks-passed-review-required'?'Green baseline — human acceptance required.':'Two matching checker passes recorded. Review before applying.')+'\nCandidate: '+s.resultDir+'\nTree hash: '+s.resultHash+'\nChanged files: '+(s.filesChanged??[]).map(f=>f.file).join(', ')+'\nOriginal project not modified.':'';
+  engControls();
+}
+function engRenderOverview(data){
+  const previous=engOverview;engOverview=data;
+  $('engEndpoint').value=data.endpoint;
+  if(!$('engModel').value&&data.defaultModel)$('engModel').value=data.defaultModel;
+  $('engConnection').textContent='Kernel connected';$('engConnection').dataset.state='connected';
+  const op=data.active||data.last;
+  $('engOperationLabel').textContent=data.active?'Active Studio operation':data.last?'Latest Studio operation':'Studio operation';
+  $('engOperationState').textContent=op?engLabel(op.status)+' · '+op.kind:'None';
+  $('engOperationDetail').textContent=op?[op.missionId,op.lastEvent,op.attempt===null?null:'attempt '+op.attempt,data.active?Math.floor(Math.max(0,Date.now()-op.lastEventAt)/1000)+'s since last event':null,op.status==='failed-to-start'?op.evidence:null].filter(Boolean).join(' · '):'Start a mission or resume a persisted checkpoint.';
+  if(data.active?.missionId&&(data.active.operationId!==previous?.active?.operationId||!previous?.active?.missionId)){engSelection=data.active.missionId;}
+  if(!data.active&&data.last&&data.last.operationId!==previous?.last?.operationId){
+    if(data.last.missionId)engSelection=data.last.missionId;
+    engFeedback(engLabel(data.last.status)+(data.last.missionId?' · checkpoint '+data.last.missionId.slice(0,8):'')+(data.last.evidence?' · '+data.last.evidence:''),
+      ['blocked','exhausted','failed-to-start'].includes(data.last.status));
+  }
+  if(!engSelection)engSelection=data.last?.missionId||data.missions[0]?.id||null;
+  const rows=data.missions.map(m=>{const b=engNode('button');b.type='button';b.setAttribute('aria-pressed',String(m.id===engSelection));b.append(engNode('strong',m.objective||m.id),engNode('small',engLabel(m.status)+' · '+m.attempts+'/'+m.maxAttempts+' attempts · '+m.id.slice(0,8)));b.onclick=()=>{engSelection=m.id;engRenderMission(null);engFeedback('');engControls();void engPoll(true);};return b;});
+  $('engMissions').replaceChildren(...(rows.length?rows:[engNode('p','No saved missions in this window.','eng-hint')]));
+  $('engCount').textContent=data.total+' recorded';$('engPage').textContent=data.total?(engOffset+1)+'–'+Math.min(engOffset+50,data.total)+' / '+data.total:'';
+  if(data.unreadable)engFeedback(data.unreadable+' checkpoint(s) could not be read.',true);
+  engControls();
+}
+async function engPoll(force=false){
+  if(engPolling||!$('token').value||(!force&&activeRoute!=='engineeringPanel'))return;
+  const epoch=engEpoch;engPolling=true;
+  try{
+    const data=await engRequest('/engineering?offset='+engOffset);if(epoch!==engEpoch)return;
+    engRenderOverview(data);
+    if(engSelection){const selected=engSelection;try{const state=await engRequest('/engineering/missions/'+selected);
+      if(epoch===engEpoch&&selected===engSelection&&(!engState||engState.id!==state.id||engState.updatedAt!==state.updatedAt||engState.status!==state.status)){engRenderMission(state);}
+    }catch(error){if(epoch===engEpoch&&selected===engSelection){engSelection=null;engRenderMission(null);engFeedback('Checkpoint unavailable: '+error.message,true);}}}
+    else engRenderMission(null);
+  }catch(e){if(epoch===engEpoch){$('engConnection').textContent='Kernel unavailable';$('engConnection').dataset.state='blocked';engOverview=null;engFeedback(e.message,true);engControls();}}
+  finally{if(epoch===engEpoch)engPolling=false;}
+}
+async function engAction(fn){
+  if(engBusy)return;const epoch=engEpoch;engBusy=true;engControls();
+  try{await fn(epoch);}catch(e){if(epoch===engEpoch)engFeedback(e.message,true);}
+  finally{if(epoch===engEpoch){engBusy=false;engControls();void engPoll(true);}}
+}
+$('engDiscover').onclick=()=>engAction(async epoch=>{
+  engFeedback('Discovering local model identifiers…');
+  const result=await engRequest('/engineering/models');if(epoch!==engEpoch)return;
+  $('engModels').replaceChildren(...result.models.map(id=>{const o=engNode('option');o.value=id;return o;}));
+  if(!result.models.includes($('engModel').value))$('engModel').value=result.models.includes(result.defaultModel)?result.defaultModel:result.models[0];
+  $('engModelNote').textContent=result.models.length+' model(s) advertised by '+result.endpoint+'. Select the exact identifier.';
+  engFeedback('Model discovery succeeded. This does not certify edit generation.');
+});
+$('engDoctor').onclick=()=>engAction(async epoch=>{
+  const config=engConfig();$('engReadiness').hidden=false;$('engReadiness').dataset.state='';$('engReadiness').textContent='Checking actual inference endpoint and Bubblewrap…';engFeedback('');
+  try{const r=await engRequest('/engineering/doctor','POST',config);if(epoch!==engEpoch)return;
+    $('engReadiness').dataset.state=r.ready?'ready':'blocked';$('engReadiness').textContent=(r.ready?'Ready for a bounded mission':'Blocked — resolve the actual preflight failure')+'\nInference: '+(r.inference.error||'model listed')+'\nIsolation: '+(r.isolation.error||'Bubblewrap preflight passed');
+  }catch(e){if(epoch===engEpoch){$('engReadiness').dataset.state='blocked';$('engReadiness').textContent=e.message;}throw e;}
+});
+$('engForm').onsubmit=event=>{event.preventDefault();void engAction(async epoch=>{
+  const config=engConfig();
+  const confirmed=await studioConfirm('Start a local engineering mission on the committed Git snapshot?\n\n'+JSON.stringify(config,null,2)+'\n\nThe listed files may be edited only in a private candidate. The configured checker runs in Bubblewrap; no original files are changed.');
+  if(!confirmed||epoch!==engEpoch)return;
+  const op=await engRequest('/engineering','POST',{action:'start',config,confirm:true});if(epoch!==engEpoch)return;
+  $('engReadiness').hidden=true;engSelection=op.missionId;engState=null;engOffset=0;engFeedback('Mission submitted. Waiting for the committed checkpoint.');
+})};
+$('engResume').onclick=()=>engAction(async epoch=>{
+  const s=engState;if(!s||s.id!==engSelection)return;
+  if(!await studioConfirm('Resume '+s.id+' using the saved grant, checker and absolute deadline?\n\n'+JSON.stringify(s.grant,null,2))||epoch!==engEpoch)return;
+  await engRequest('/engineering','POST',{action:'resume',missionId:s.id,confirm:true});if(epoch===engEpoch)engFeedback('Resume requested. The kernel will reject concurrent or expired operations.');
+});
+$('engStop').onclick=()=>engAction(async epoch=>{
+  const op=engOverview?.active;if(!op)return;
+  if(!await studioConfirm('Pause this Studio-owned mission? Persisted work is retained; an interrupted inference consumes its reserved attempt.')||epoch!==engEpoch)return;
+  await engRequest('/engineering','POST',{action:'stop',operationId:op.operationId,confirm:true});if(epoch===engEpoch)engFeedback('Pause requested; waiting for the actual checkpoint.');
+});
+$('engRefresh').onclick=()=>void engPoll(true);
+$('engPrev').onclick=()=>{engOffset=Math.max(0,engOffset-50);void engPoll(true);};
+$('engNext').onclick=()=>{engOffset+=50;void engPoll(true);};
+$('engForm').addEventListener('input',()=>{$('engReadiness').hidden=true;});
+window.addEventListener('hashchange',()=>{if(activeRoute==='engineeringPanel')void engPoll();});
+setInterval(()=>void engPoll(),1800);
+engClear();

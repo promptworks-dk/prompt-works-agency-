@@ -7,6 +7,7 @@ export async function launchDesktop(command,args,signal){
   if(command==='studio'&&(args.length>1||args.length===1&&args[0]!=='--open'))throw Error('Usage: pwaf studio [--open]');
   if(command==='journal-setup'&&args.length)throw Error('Usage: pwaf journal-setup');
   const {env,workspace}=desktopProfile();
+  if(command==='studio')for(const name of ['PWAF_LOCAL_URL','PWAF_LOCAL_MODEL','PWAF_LOCAL_API_KEY'])if(process.env[name]!==undefined)env[name]=process.env[name];
   const entry=fileURLToPath(new URL('../desktop/'+(command==='studio'?'studio-entry.mjs':command==='journal-setup'?'journal-entry.mjs':'legazy-entry.mjs'),import.meta.url));
   const child=spawn(process.execPath,[entry,...(command==='legazy'?args:[])],{env,cwd:command==='legazy'?process.cwd():workspace,stdio:command==='studio'?['ignore','pipe','inherit']:'inherit'});
   const stop=()=>child.kill(command==='legazy'?'SIGINT':'SIGTERM');signal?.addEventListener('abort',stop,{once:true});

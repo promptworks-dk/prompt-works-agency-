@@ -12,3 +12,8 @@ PromptWorks Agency Framework (PWAF) is a new independent source repository, not 
 ## Alpha.2 addition: PWAF desktop
 
 The supplied PWAF rebrand artwork and LEGAZY design are incorporated into the privately namespaced desktop source in desktop/. That component is derived from the same upstream Agency and inherits its existing Studio, Ground Zerro and CLI code. Package name, user data/home profile, project memory, desktop entries, environment-variable names and service identifiers are separated from the original. The supported PWAF entrypoints do not invoke the old systemd installer or deploy service. The standalone engineering source remains at src/engineering. The old interface system and the engineering kernel have not been fused into one execution engine. The imported historical tests and feature matrix are not a certification of the rebranded release.
+
+
+## Alpha.3 local engineering integration
+
+PWAF Studio receives a dedicated host-level bridge to the same local-only engine and private checkpoint root as the CLI. The authenticated loopback routes expose model discovery, readiness preflight, explicit mission start/resume/pause, and recorded evidence. LEGAZY can inspect shared checkpoints. The original Agency and the inherited desktop chat/journal execution paths are not modified or treated as autonomous engineering authority. Existing alpha.1/alpha.2 mission schema remains readable; resumed edits are checked against the saved grant. New response format selection is explicit and retains strict host-side validation.
