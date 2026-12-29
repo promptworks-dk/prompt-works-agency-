@@ -48,3 +48,10 @@ Run pwaf benchmark --confirm on the target Linux host with its local server runn
 - Real alpha.3 → alpha.4 installation in temporary HOME: both releases retained, original command/state sentinels unchanged, Agency Studio desktop entry Terminal=false, LEGAZY desktop entry Terminal=true, installed CLI reports alpha.4.
 - The replacement poster is identical to the supplied transparent WebP at both asset destinations (SHA-256 944ea4f0be540ec2cdac6b8a2b66124b4d0d5a79e8083f23599015674daf1b1c).
 - Actual user's GNOME session/default browser and live local model inference were not available; Bubblewrap preflight remains blocked by the test environment. No live engineering certification is claimed.
+
+## Alpha.5 — Adaptive transactional engineering (2026-12-29)
+
+- **42/42 focused regression tests passed**: 35 retained and seven new tests including disjoint range application, actual loopback HTTP multi-file edit with independent fixture checks, entire-transaction rejection, diagnostic retention across malformed responses, adaptive strategy cycling, interrupted transaction resume without inference replay, and older checkpoint compatibility. The actual fixture checkers are host-configured test backends; scripted responses are not live-model results.
+- Chromium desktop and 390px mobile checks: new strategy selection, explicit approval/cancellation, saved strategy in the mission inspector, actual production preflight blocked without model generation, resume of the same checkpoint, no horizontal overflow or page JavaScript errors.
+- Real live four-case benchmark preflight at default loopback endpoint returned exit 2, status blocked, ECONNREFUSED 127.0.0.1:8080, zero cases executed. Production Bubblewrap preflight remains blocked by unavailable NETLINK_ROUTE permission here. No claim of live model performance or isolated successful execution.
+- Real alpha.4 → alpha.5 Linux install in a separate temporary HOME: both releases retained, CLI version alpha.5, Studio Terminal=false, LEGAZY Terminal=true, original command and state sentinels unchanged.

@@ -8,7 +8,7 @@
 
 An independent, source-available agentic engineering framework for local AI development.
 
-[![Version](https://img.shields.io/badge/version-0.1.0--alpha.4-00CFEF?style=flat-square&labelColor=08131A)](../README.md)
+[![Version](https://img.shields.io/badge/version-0.1.0--alpha.5-00CFEF?style=flat-square&labelColor=08131A)](../README.md)
 [![Node](https://img.shields.io/badge/Node-24%20recommended-00CFEF?style=flat-square&labelColor=08131A)](../README.md)
 [![License](https://img.shields.io/badge/license-source--available-F9C430?style=flat-square&labelColor=08131A)](../LICENSE)
 
@@ -108,7 +108,7 @@ pwaf resume MISSION_UUID --confirm
 
 For real missions, install Bubblewrap and run a compatible local llama.cpp model server. Use the actual model identifier. No weights are bundled. The kernel does not require the desktop's cloud providers or automatically fall back to them. Local abliterated models may be connected through the compatible inference endpoint, but their live engineering performance is not yet certified.
 
-Open Agency Studio → Autonomous Engineering to discover local models, check readiness, approve a mission and inspect its recorded checks. Use `pwaf models` and `pwaf missions` from the terminal. `pwaf benchmark --confirm` runs the real three-case test against your configured local server and saves a private evidence report.
+Open Agency Studio → Autonomous Engineering to discover local models, check readiness, approve a mission and inspect its recorded checks. Adaptive mode supports atomic changes across multiple explicitly granted files, and switches edit formats on failure without discarding the last checker diagnostic. Use `pwaf models` and `pwaf missions` from the terminal. `pwaf benchmark --confirm` runs the real four-case test against your configured local server and saves a private evidence report.
 
 [Engineering guide and benchmark](../docs/ENGINEERING.md)
 
@@ -133,7 +133,7 @@ Alpha.3 connects the dedicated Studio engineering console to the kernel and expo
 
 ## Proof and limitations
 
-- **35/35 focused regression tests passed** in the alpha.4 release (including real detached Studio lifecycle and authenticated shutdown, plus pause/resume integration with scripted model fixtures).
+- **42/42 focused regression tests passed** in alpha.5, including atomic multi-file repair, rejection of partial transactions, diagnostic retention, adaptive retry, persisted transaction resume, legacy checkpoint compatibility, and the retained detached Studio tests. Scripted model fixtures are not a live-model certification.
 - Real local Studio HTTP and desktop/mobile Chromium smoke checks; real LEGAZY pseudo-terminal smoke check.
 - Actual GNOME launching on the target device, user-provider sign-in, a complete inherited desktop test suite, Bubblewrap on the target host and real CPU-only GGUF benchmarks remain unverified.
 

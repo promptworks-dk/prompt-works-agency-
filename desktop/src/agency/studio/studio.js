@@ -941,7 +941,7 @@ function engConfig(){
   let test;try{test=JSON.parse($('engTest').value);}catch{throw Error('Acceptance checker must be a JSON array, for example ["python3","verify.py"]');}
   const lines=id=>$(id).value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
   return {project:$('engProject').value.trim(),objective:$('engObjective').value.trim(),editable:lines('engEditable'),context:lines('engContext'),test,
-    model:$('engModel').value.trim(),baseUrl:$('engEndpoint').value,responseFormat:$('engFormat').value,attempts:Number($('engAttempts').value),
+    model:$('engModel').value.trim(),baseUrl:$('engEndpoint').value,responseFormat:$('engFormat').value,editStrategy:$('engStrategy').value,attempts:Number($('engAttempts').value),
     wallMs:Number($('engWall').value)*60000,requestMs:Number($('engRequest').value)*1000,testMs:Number($('engCheckTime').value)*1000,maxTokens:Number($('engTokens').value),contextChars:Number($('engContextChars').value)};
 }
 function engNode(tag,text,cls){const node=document.createElement(tag);if(text!==undefined)node.textContent=String(text);if(cls)node.className=cls;return node;}
@@ -958,14 +958,14 @@ function engRenderMission(s){
     stage('Model edits',s.attempts+' / '+s.maxAttempts,s.phase==='infer-pending'&&s.status==='running'?'active':s.attempts?'recorded':'idle'),
     stage('Candidate check',check,check==='passed'?'recorded':['failed','blocked'].includes(check)?'blocked':s.phase==='candidate-pending'&&s.status==='running'?'active':'idle'),
     stage('Confirmation',repeated,s.resultHash?'recorded':repeated==='failed'||repeated==='blocked'?'blocked':'idle'));
-  $('engAttemptLabel').textContent='Attempt budget used: '+s.attempts+' / '+s.maxAttempts+' · deadline '+new Date(s.deadline).toLocaleString();
+  $('engAttemptLabel').textContent='Attempt budget used: '+s.attempts+' / '+s.maxAttempts+' · edit mode '+(s.mode??'range')+' · deadline '+new Date(s.deadline).toLocaleString();
   $('engAttemptBar').max=s.maxAttempts||1;$('engAttemptBar').value=s.attempts||0;
-  $('engLastEvidence').textContent=s.lastEvidence||'No recorded diagnostics yet.';
+  $('engLastEvidence').textContent=(s.lastEvidence||'No recorded diagnostics yet.')+(s.lastCheckerEvidence&&s.lastCheckerEvidence!==s.lastEvidence?'\n\nRetained checker diagnostic:\n'+s.lastCheckerEvidence:'');
   const chunks=[];if(s.baseline)chunks.push(engRecord('Baseline · '+s.baseline.status,s.baseline.output,s.baseline.status));
   for(const c of s.checks??[])chunks.push(engRecord((c.repeat?'Confirmation':'Candidate')+' · attempt '+c.attempt+' · '+c.status+' · '+(c.elapsedMs??'—')+' ms',(c.output||'')+'\nTree: '+(c.treeHash??'—'),c.status));
   $('engChecks').replaceChildren(...(chunks.length?chunks:[engNode('p','No checker evidence yet.','eng-hint')]));
-  $('engAttemptsLog').replaceChildren(...((s.attemptLog??[]).length?s.attemptLog.map(a=>engRecord('Attempt '+a.attempt+' · '+a.mode+' · '+a.status,(a.file?'File: '+a.file+'\n':'')+(a.detail??'')+(a.elapsedMs!=null?'\nInference: '+a.elapsedMs+' ms':'')+(a.usage?'\nReported tokens: '+JSON.stringify(a.usage):''),a.status)): [engNode('p','No model attempts yet.','eng-hint')]));
-  $('engGrant').textContent=JSON.stringify({project:s.project,grant:s.grant,snapshot:s.snapshot,verificationBackend:s.verificationBackend,inferenceBackend:s.inferenceBackend,responseFormat:s.responseFormat},null,2);
+  $('engAttemptsLog').replaceChildren(...((s.attemptLog??[]).length?s.attemptLog.map(a=>engRecord('Attempt '+a.attempt+' · '+a.mode+' · '+a.status,(a.changes?.length?'Changes: '+a.changes.map(c=>c.file+' ('+c.operations+' operation'+(c.operations===1?'':'s')+')').join(', ')+'\n':a.file?'File: '+a.file+'\n':'')+(a.detail??'')+(a.elapsedMs!=null?'\nInference: '+a.elapsedMs+' ms':'')+(a.usage?'\nReported tokens: '+JSON.stringify(a.usage):''),a.status)): [engNode('p','No model attempts yet.','eng-hint')]));
+  $('engGrant').textContent=JSON.stringify({project:s.project,grant:s.grant,snapshot:s.snapshot,verificationBackend:s.verificationBackend,inferenceBackend:s.inferenceBackend,responseFormat:s.responseFormat,editStrategy:s.editStrategy},null,2);
   $('engResult').hidden=!s.resultDir;$('engResult').dataset.state=s.status;
   $('engResult').textContent=s.resultDir?(s.status==='checks-passed-review-required'?'Green baseline — human acceptance required.':'Two matching checker passes recorded. Review before applying.')+'\nCandidate: '+s.resultDir+'\nTree hash: '+s.resultHash+'\nChanged files: '+(s.filesChanged??[]).map(f=>f.file).join(', ')+'\nOriginal project not modified.':'';
   engControls();

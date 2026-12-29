@@ -1,7 +1,7 @@
 // Copyright (c) PromptWorks — PromptWorks Dual License v1.0
 import test from 'node:test';import assert from 'node:assert/strict';
 import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import http from 'node:http';import {execFileSync,spawnSync} from 'node:child_process';
-import {createLocalEngineering,applyEngineeringEdit,validateEngineeringConfig} from '../src/engineering/index.js';
+import {createLocalEngineering,applyEngineeringEdit,applyEngineeringTransaction,validateEngineeringConfig} from '../src/engineering/index.js';
 import {createLocalEngineeringProvider,localEndpoint} from '../src/engineering/provider.js';
 import {createSandboxChecker,sandboxArgs,importCommitted,treeDigest} from '../src/engineering/workspace.js';
 const model='fixture-model';
@@ -28,7 +28,7 @@ test('real loopback HTTP, malformed response recovery, real failing-to-passing f
 test('missing module then second file repair uses real checker and persists intermediate changes',async t=>{
  const f=fixture(t,{'other.mjs':'export const plus=x=>x-1;\n','verify.mjs':"import assert from 'node:assert/strict';import {double} from './missing.mjs';import {plus} from './other.mjs';assert.equal(double(4),8);assert.equal(plus(4),5);"});
  const engine=createLocalEngineering({root:f.root,checker,providerFactory:scripted([edit('f1','export const double=x=>x*2;\n'),edit('f2','export const plus=x=>x+1;',1,1)])});
- const state=await engine.run({...f.config,editable:['missing.mjs','other.mjs']},{confirm:true});assert.equal(state.status,'checks-passed',state.lastEvidence);assert.equal(state.checks[0].status,'failed');assert.equal(state.checks.at(-1).status,'passed');assert.equal(fs.existsSync(path.join(f.project,'missing.mjs')),false);assert.equal(Object.keys(state.edits).length,2);
+ const state=await engine.run({...f.config,editable:['missing.mjs','other.mjs'],editStrategy:'single'},{confirm:true});assert.equal(state.status,'checks-passed',state.lastEvidence);assert.equal(state.checks[0].status,'failed');assert.equal(state.checks.at(-1).status,'passed');assert.equal(fs.existsSync(path.join(f.project,'missing.mjs')),false);assert.equal(Object.keys(state.edits).length,2);
 });
 test('unauthorized edits, test paths and invalid ranges rejected; exhausted does not deliver',async t=>{
  const f=fixture(t);assert.throws(()=>validateEngineeringConfig({...f.config,editable:['test/calc.mjs']}),/Not an editable/);assert.throws(()=>validateEngineeringConfig({...f.config,editable:['../else.js']}),/Unsafe/);assert.throws(()=>applyEngineeringEdit(edit('f1','x',99,99),[{id:'f1',file:'calc.mjs',content:'a'}],'range'),/outside/);
@@ -76,4 +76,79 @@ test('one mission per private state root; competing run rejected',async t=>{
 });
 test('duplicate candidate is not checked twice and cannot claim completion',async t=>{
  const f=fixture(t);const engine=createLocalEngineering({root:f.root,checker,providerFactory:scripted([edit('f1','export const add=(a,b)=>a*b;',1,1),edit('f1','export const add=(a,b)=>a*b;',1,1)])});const s=await engine.run({...f.config,attempts:2},{confirm:true});assert.equal(s.status,'exhausted');assert.equal(s.checks.length,1);assert.equal(s.attemptLog.at(-1).status,'rejected-edit');
+});
+
+const transaction=(...edits)=>JSON.stringify({edits});
+const operation=(file,start,end,replacement)=>({file,start,end,replacement});
+test('transaction validates all source-coordinate ranges and applies disjoint edits without line shifts',()=>{
+ const views=[{id:'f1',file:'a.py',content:'a\nb\nc\nd\n'},{id:'f2',file:'new.py',content:null}];
+ const changed=applyEngineeringTransaction(transaction(operation('f1',4,4,'D'),operation('f1',2,2,'B1\nB2'),operation('f2',1,0,'new\n')),views);
+ assert.deepEqual(changed.map(({file,content,operations})=>({file,content,operations})),[{file:'a.py',content:'a\nB1\nB2\nc\nD\n',operations:2},{file:'new.py',content:'new\n',operations:1}]);
+ assert.equal(views[0].content,'a\nb\nc\nd\n');assert.equal(views[1].content,null);
+ for(const ops of [
+  [operation('f1',1,2,'x'),operation('f1',2,3,'y')],
+  [operation('f1',1,1,'X'),operation('f1',2,1,'insert')],
+  [operation('f1',2,1,'insert'),operation('f1',2,1,'other')],
+  [operation('f2',1,0,'one'),operation('f2',1,0,'two')],
+ ])assert.throws(()=>applyEngineeringTransaction(transaction(...ops),views),/Overlapping or ambiguous/);
+ assert.throws(()=>applyEngineeringTransaction(transaction(operation('f1',1,1,'a')),views),/Unchanged/);
+ assert.throws(()=>applyEngineeringTransaction(transaction(operation('f2',1,0,'')),views),/Empty insertion/);
+ assert.throws(()=>applyEngineeringTransaction(transaction(operation('f1',1,1,'z'),operation('f9',1,1,'bad')),views),/Operation 2: File id is not authorized/);
+ assert.throws(()=>applyEngineeringTransaction(transaction(...Array.from({length:9},()=>operation('f1',1,1,'z'))),views),/1–8/);
+ assert.throws(()=>applyEngineeringTransaction(transaction(operation('f1',1,1,'😀'.repeat(5000))),views),/Invalid edit payload/);
+ assert.throws(()=>applyEngineeringTransaction(JSON.stringify({edits:[],commands:['x']}),views),/Expected/);
+});
+test('adaptive multi-file mission stages one atomic change set, actual HTTP and independent checker pass twice',async t=>{
+ const f=fixture(t,{'a.mjs':'export const double=x=>x+1;\n','b.mjs':'export const label=x=>String(x);\n','verify.mjs':"import assert from 'node:assert/strict';import {double} from './a.mjs';import {label} from './b.mjs';assert.equal(double(4),8);assert.equal(label(double(4)),'result: 8');"});
+ const modelServer=await server(t,[transaction(operation('f1',1,1,'export const double=x=>x*2;'),operation('f2',1,1,'export const label=x=>\x60result: ${x}\x60;'))]);
+ const kernel=createLocalEngineering({root:f.root,checker});
+ const s=await kernel.run({...f.config,editable:['a.mjs','b.mjs'],baseUrl:modelServer.baseUrl},{confirm:true});
+ assert.equal(s.status,'checks-passed',s.lastEvidence);assert.equal(s.attemptsUsed,1);assert.equal(s.attemptLog[0].mode,'transaction');assert.equal(s.attemptLog[0].changes.length,2);
+ assert.equal(s.checks.length,2);assert.ok(s.checks.every(c=>c.status==='passed'&&c.treeHash===s.resultHash));
+ assert.equal(modelServer.requests[0].response_format.json_schema.schema.properties.edits.maxItems,8);
+ assert.equal(JSON.parse(modelServer.requests[0].messages[1].content).mode,'transaction');
+ assert.equal(fs.readFileSync(path.join(f.project,'a.mjs'),'utf8'),'export const double=x=>x+1;\n');
+ assert.equal(fs.readFileSync(path.join(f.project,'b.mjs'),'utf8'),'export const label=x=>String(x);\n');
+ assert.equal(treeDigest(s.resultDir),s.resultHash);
+});
+test('invalid second operation discards entire change set; adaptive retry retains checker diagnostics',async t=>{
+ const f=fixture(t,{'a.mjs':'export const add=(a,b)=>a-b;\n','b.mjs':'export const helper=1;\n','verify.mjs':"import assert from 'node:assert/strict';import {add} from './a.mjs';assert.equal(add(7,3),10);"});
+ let i=0;const observed=[];
+ const providerFactory=()=>({async probe(){},async complete(input){observed.push(JSON.parse(input.prompt));return {text:[transaction(operation('f1',1,1,'export const add=(a,b)=>a+b;'),operation('f9',1,1,'evil')),edit('f1','export const add=(a,b)=>a+b;',1,1)][i++]};}});
+ const engine=createLocalEngineering({root:f.root,checker,providerFactory});
+ const s=await engine.run({...f.config,editable:['a.mjs','b.mjs']},{confirm:true});
+ assert.equal(s.status,'checks-passed',s.lastEvidence);assert.equal(s.attemptsUsed,2);assert.equal(s.attemptLog[0].status,'rejected-edit');assert.equal(s.attemptLog[1].mode,'range');assert.equal(s.checks.length,2);
+ assert.match(observed[1].files[0].source,/a-b/);assert.match(observed[1].lastEvidence,/Operation 2/);assert.match(observed[1].checkerEvidence,/Baseline failed/);assert.match(observed[1].checkerEvidence,/AssertionError/);
+ assert.deepEqual(s.filesChanged.map(f=>f.file),['a.mjs']);
+});
+test('adaptive single-file retries range then whole then transaction without losing baseline',async t=>{
+ const f=fixture(t);const calls=[];
+ const providerFactory=()=>({async probe(){},async complete(input){calls.push(JSON.parse(input.prompt));return {text:['bad',edit('f1','bad',99,99),transaction(operation('f1',1,1,'export const add=(a,b)=>a+b;'))][calls.length-1]};}});
+ const s=await createLocalEngineering({root:f.root,checker,providerFactory}).run(f.config,{confirm:true});
+ assert.equal(s.status,'checks-passed',s.lastEvidence);assert.deepEqual(calls.map(c=>c.mode),['range','whole','transaction']);
+ assert.ok(calls.every(c=>c.checkerEvidence.includes('Baseline failed')));assert.equal(s.attemptLog.at(-1).changes[0].operations,1);
+});
+test('interrupted atomic candidate resumes as one persisted change set without replaying inference',async t=>{
+ const f=fixture(t,{'a.mjs':'export const add=(a,b)=>a-b;\n','b.mjs':'export const n=1;\n','verify.mjs':"import assert from 'node:assert/strict';import {add} from './a.mjs';import {n} from './b.mjs';assert.equal(add(n,3),5);"});
+ let calls=0,checks=0;const controller=new AbortController();
+ const backend={async probe(){},async check(cwd,argv){checks++;if(checks===2){controller.abort();return {status:'blocked',exitCode:null,output:'pause'};}return checker.check(cwd,argv);}};
+ const engine=createLocalEngineering({root:f.root,checker:backend,providerFactory:()=>({async probe(){},async complete(){calls++;return {text:transaction(operation('f1',1,1,'export const add=(a,b)=>a+b;'),operation('f2',1,1,'export const n=2;'))};}})});
+ const s=await engine.run({...f.config,editable:['a.mjs','b.mjs']},{confirm:true,signal:controller.signal});
+ assert.equal(s.status,'interrupted');assert.equal(s.phase,'candidate-pending');assert.equal(Object.keys(s.edits).length,2);
+ const resumed=await engine.resume(s.id,{confirm:true});assert.equal(resumed.status,'checks-passed',resumed.lastEvidence);assert.equal(calls,1);assert.equal(resumed.attemptsUsed,1);assert.equal(resumed.filesChanged.length,2);
+});
+test('legacy saved mission without strategy resumes in single-edit compatibility mode',async t=>{
+ const f=fixture(t),controller=new AbortController();let calls=0;
+ const providerFactory=()=>({async probe(){},async complete(input){calls++;if(calls===1){controller.abort();return {text:'bad'};}assert.equal(JSON.parse(input.prompt).mode,'range');return {text:edit('f1','export const add=(a,b)=>a+b;',1,1)};}});
+ const engine=createLocalEngineering({root:f.root,checker,providerFactory});const s=await engine.run(f.config,{confirm:true,signal:controller.signal});
+ const file=path.join(f.root,s.id,s.id+'.json');const checkpoint=JSON.parse(fs.readFileSync(file,'utf8'));delete checkpoint.config.editStrategy;delete checkpoint.lastCheckerEvidence;fs.writeFileSync(file,JSON.stringify(checkpoint));
+ const r=await engine.resume(s.id,{confirm:true});assert.equal(r.status,'checks-passed',r.lastEvidence);assert.equal(calls,2);assert.equal(r.attemptLog[0].mode,'range');
+});
+test('failed candidate diagnostic survives a rejected whole edit; valid transaction repairs current view',async t=>{
+ const f=fixture(t),calls=[];
+ const providerFactory=()=>({async probe(){},async complete(input){calls.push(JSON.parse(input.prompt));return {text:[edit('f1','export const add=(a,b)=>a*b;',1,1),'invalid JSON',transaction(operation('f1',1,1,'export const add=(a,b)=>a+b;'))][calls.length-1]};}});
+ const s=await createLocalEngineering({root:f.root,checker,providerFactory}).run(f.config,{confirm:true});
+ assert.equal(s.status,'checks-passed',s.lastEvidence);assert.deepEqual(calls.map(c=>c.mode),['range','whole','transaction']);
+ assert.match(calls[2].lastEvidence,/Malformed JSON/);assert.match(calls[2].checkerEvidence,/Checker failed/);assert.match(calls[2].checkerEvidence,/AssertionError/);
+ assert.match(calls[2].files[0].source,/a\*b/);assert.deepEqual(s.checks.map(c=>c.status),['failed','passed','passed']);
 });

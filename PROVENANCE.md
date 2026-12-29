@@ -21,3 +21,7 @@ PWAF Studio receives a dedicated host-level bridge to the same local-only engine
 ## Alpha.4 terminal-free Studio and artwork
 
 The namespaced Linux Studio launcher now starts or reuses a detached, authenticated loopback process, with explicit status and stop commands and an authenticated browser shutdown action. A private instance lock prevents duplicate Studio instances; no system service or boot startup is installed. The supplied transparent crowned PWAF artwork replaces the old graffiti poster in both asset locations without re-encoding. Original PromptWorks Agency is unchanged.
+
+## Alpha.5 adaptive transactions
+
+PWAF extends the independent engineering kernel with a pure bounded multi-operation validator, transactional candidate checkpoints, deterministic protocol recovery and retained real checker diagnostics. Existing checkpoints without an edit strategy retain single-edit compatibility. The original upstream Agency code and inherited execution authority are unchanged. Studio and LEGAZY retain their private namespace. The live benchmark now includes a cross-file contract case and per-attempt edit-mode evidence.

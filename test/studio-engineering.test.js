@@ -147,7 +147,7 @@ test('one-command live benchmark refuses ambiguous model choice and persists hon
   const proc=spawn(process.execPath,['bin/pwaf.mjs','benchmark','--confirm'],{cwd:source,env,stdio:['ignore','pipe','pipe']});
   let output='',errors='';proc.stdout.on('data',d=>output+=d);proc.stderr.on('data',d=>errors+=d);
   assert.equal(await new Promise(r=>proc.once('exit',r)),2,errors);const report=JSON.parse(output);
-  assert.equal(report.status,'blocked');assert.equal(report.passed,0);assert.equal(report.results.length,0);
+  assert.equal(report.status,'blocked');assert.equal(report.passed,0);assert.equal(report.total,4);assert.equal(report.editStrategy,'adaptive');assert.equal(report.results.length,0);
   assert.match(report.error,/Multiple model IDs/);assert.deepEqual(report.advertisedModels,[model,'other-local']);assert.equal(s.calls.length,0);
   assert.deepEqual(JSON.parse(fs.readFileSync(report.reportFile,'utf8')),report);assert.equal(fs.statSync(report.reportFile).mode&0o077,0);assert.equal(output.includes(key),false);
 });

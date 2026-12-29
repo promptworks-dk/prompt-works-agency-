@@ -59,7 +59,7 @@ test('LEGAZY CLI advertises correct version and does not import original home co
  const env={...process.env,HOME:home,PROMPT_WORKS_LEGACY_WINDOW:'1'};
  const run=(...args)=>spawnSync(process.execPath,['bin/pwaf.mjs','legazy',...args],{cwd:root,env,encoding:'utf8',timeout:10000});
  const help=run('--help');assert.equal(help.status,0,help.stderr);assert.match(help.stdout,/LEGAZY PWAF/);
- const version=run('--version');assert.equal(version.status,0,version.stderr);assert.match(version.stdout,/0\.1\.0-alpha\.4/);
+ const version=run('--version');assert.equal(version.status,0,version.stderr);assert.match(version.stdout,/0\.1\.0-alpha\.5/);
  assert.ok(fs.existsSync(path.join(home,'.local/state/pwaf/desktop-home')));
  assert.ok(!fs.existsSync(path.join(home,'.promptworks-legacy')));
 });
