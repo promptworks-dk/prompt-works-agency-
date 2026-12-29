@@ -1,10 +1,10 @@
 # PWAF — PromptWorks Agency Framework
 
-**0.1.0-alpha.3 · Integrated local engineering console · development prototype**
+**0.1.0-alpha.4 · Integrated local engineering console · development prototype**
 
 ![PWAF graffiti robot crew](desktop/assets/agency-team.webp)
 
-PWAF is a separate Git project derived from the author's PromptWorks Agency, preserving the original PromptWorks Dual License v1.0. Alpha.2 restores the original Studio and interactive CLI as an isolated PWAF desktop component and rebrands them with the supplied artwork. Alpha.3 connects Studio directly to the local engineering kernel introduced in alpha.1 and makes its persisted missions inspectable from the CLI and LEGAZY.
+PWAF is a separate Git project derived from the author's PromptWorks Agency, preserving the original PromptWorks Dual License v1.0. Alpha.2 restores the original Studio and interactive CLI as an isolated PWAF desktop component and rebrands them with the supplied artwork. Alpha.3 connects Studio directly to the local engineering kernel introduced in alpha.1 and makes its persisted missions inspectable from the CLI and LEGAZY. Alpha.4 launches Studio without a terminal and replaces the Agent G0 gallery poster with the transparent crowned PWAF artwork.
 
 ## Install alongside Agency (Linux)
 
@@ -18,16 +18,16 @@ If ~/.local/bin is not on PATH, use ~/.local/bin/pwaf. Reinstalling the same rel
 
 GNOME application menu entries:
 
-- **PWAF Agency Studio** — new graffiti logo, launches real loopback Studio in a visible terminal and opens the default browser.
+- **PWAF Agency Studio** — new graffiti logo, starts or reuses the private loopback Studio in the background and opens the default browser without a terminal.
 - **LEGAZY PWAF** — interactive cyan terminal, matching the supplied reference.
-- Stop a Studio session with Ctrl+C in its launcher terminal. Closing the browser alone does not stop the Studio server.
+- Stop Studio using Settings → Stop Studio, or `pwaf studio --stop`. Closing the browser alone intentionally leaves Studio running so active missions can continue. Use `pwaf studio --status` to check its state; bare `pwaf studio` runs foreground diagnostics. No boot autostart is installed. Background logs are at `~/.local/state/pwaf/studio-runtime/studio.log`. Before upgrading from alpha.3, stop any old Studio terminal with Ctrl+C.
 - Run bash install.sh --unlink to remove only PWAF's owned CLI link and desktop entries, retaining releases and mission data.
 
 | Namespace | PWAF |
 |---|---|
 | Package | @prompt-works/pwaf (local, not published) |
 | CLI | ~/.local/bin/pwaf |
-| Releases | ~/.local/share/pwaf/releases/0.1.0-alpha.3 |
+| Releases | ~/.local/share/pwaf/releases/0.1.0-alpha.4 |
 | Private kernel mission state | ~/.local/state/pwaf |
 | Private desktop profile | ~/.local/state/pwaf/desktop-home |
 | Studio launcher | ~/.local/share/applications/io.promptworks.PWAFAgencyStudio.desktop |
@@ -40,6 +40,8 @@ The desktop process has a separate HOME and XDG storage, an independent Codex pr
 ## Launch the interfaces
 
     pwaf studio --open
+    pwaf studio --status
+    pwaf studio --stop   # explicit shutdown
     pwaf legazy
     pwaf journal-setup   # optional, creates separate starter vault
 
@@ -56,7 +58,7 @@ Open **Agency Studio → Autonomous Engineering**. Discover exact local model ID
     pwaf models
     pwaf missions
 
-The Studio endpoint is fixed at startup (default `http://127.0.0.1:8080/v1`). For a different existing local server:
+Stop a running Studio before changing model endpoint settings. The Studio endpoint is fixed at startup (default `http://127.0.0.1:8080/v1`). For a different existing local server:
 
     PWAF_LOCAL_URL=http://127.0.0.1:11434/v1 pwaf studio --open
 

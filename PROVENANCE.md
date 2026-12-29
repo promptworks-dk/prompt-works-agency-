@@ -17,3 +17,7 @@ The supplied PWAF rebrand artwork and LEGAZY design are incorporated into the pr
 ## Alpha.3 local engineering integration
 
 PWAF Studio receives a dedicated host-level bridge to the same local-only engine and private checkpoint root as the CLI. The authenticated loopback routes expose model discovery, readiness preflight, explicit mission start/resume/pause, and recorded evidence. LEGAZY can inspect shared checkpoints. The original Agency and the inherited desktop chat/journal execution paths are not modified or treated as autonomous engineering authority. Existing alpha.1/alpha.2 mission schema remains readable; resumed edits are checked against the saved grant. New response format selection is explicit and retains strict host-side validation.
+
+## Alpha.4 terminal-free Studio and artwork
+
+The namespaced Linux Studio launcher now starts or reuses a detached, authenticated loopback process, with explicit status and stop commands and an authenticated browser shutdown action. A private instance lock prevents duplicate Studio instances; no system service or boot startup is installed. The supplied transparent crowned PWAF artwork replaces the old graffiti poster in both asset locations without re-encoding. Original PromptWorks Agency is unchanged.

@@ -15,7 +15,7 @@ const launcherNames=['io.promptworks.PWAFAgencyStudio.desktop','io.promptworks.P
 function validateDesktopEntry(file){const st=stat(file);if(st&&(!st.isFile()||st.uid!==process.getuid()||!fs.readFileSync(file,'utf8').startsWith(desktopMarker+'\n')))throw Error('Refusing to overwrite unrelated desktop entry: '+file);return !!st;}
 function desktopQuote(value){return '"'+value.replaceAll('%','%%').replace(/[\\"`$]/g,c=>'\\'+c)+'"';}
 function desktopValue(value){if(/[\r\n\0]/.test(value))throw Error('Invalid launcher path');return value.replaceAll('\\','\\\\');}
-function installDesktopEntry(file,{name,icon,link,args}){validateDesktopEntry(file);const entry=desktopMarker+'\n[Desktop Entry]\nType=Application\nName='+name+'\nExec='+desktopValue(desktopQuote(process.execPath)+' '+desktopQuote(link)+' '+args)+'\nIcon='+desktopValue(icon)+'\nTerminal=true\nStartupNotify=false\nCategories=Development;\n';const tmp=file+'.'+randomUUID()+'.tmp';try{fs.writeFileSync(tmp,entry,{flag:'wx',mode:0o644});fs.renameSync(tmp,file);}finally{if(stat(tmp))fs.unlinkSync(tmp);}}
+function installDesktopEntry(file,{name,icon,link,args,terminal=true}){validateDesktopEntry(file);const entry=desktopMarker+'\n[Desktop Entry]\nType=Application\nName='+name+'\nExec='+desktopValue(desktopQuote(process.execPath)+' '+desktopQuote(link)+' '+args)+'\nIcon='+desktopValue(icon)+'\nTerminal='+terminal+'\nStartupNotify=false\nCategories=Development;\n';const tmp=file+'.'+randomUUID()+'.tmp';try{fs.writeFileSync(tmp,entry,{flag:'wx',mode:0o644});fs.renameSync(tmp,file);}finally{if(stat(tmp))fs.unlinkSync(tmp);}}
 function stat(p){try{return fs.lstatSync(p);}catch(e){if(e.code==='ENOENT')return null;throw e;}}
 function ownedDir(p){const s=stat(p);if(!s?.isDirectory()||s.uid!==process.getuid()||(s.mode&0o022)!==0)throw Error('Unsafe installation directory: '+p);}
 function digestTree(root){
@@ -95,7 +95,7 @@ try{
     }
   }else fs.symlinkSync(target,link);
   homePath(['.local','share','applications'],{create:true});
-  installDesktopEntry(launchers[0],{name:'PWAF Agency Studio',icon:path.join(release,'desktop/assets/agency-studio-launcher.png'),link,args:'studio --open'});
+  installDesktopEntry(launchers[0],{name:'PWAF Agency Studio',icon:path.join(release,'desktop/assets/agency-studio-launcher.png'),link,args:'studio --open',terminal:false});
   installDesktopEntry(launchers[1],{name:'LEGAZY PWAF',icon:path.join(release,'desktop/assets/launcher-icon.png'),link,args:'legazy'});
   console.log('Installed PWAF '+version+'\nCommand: '+link+'\nRelease: '+release+'\nState: '+stateRoot+'\nNo service, model server, original Agency files or global npm packages changed.');
   if(!(process.env.PATH??'').split(path.delimiter).includes(bin))console.log('Add ~/.local/bin to your PATH, or run the absolute command path above.');

@@ -1,6 +1,6 @@
 # PWAF local engineering prototype
 
-PWAF 0.1.0-alpha.3 · independent local engineering kernel. Development prototype, not a stable release. Original Agency is not changed. See PROVENANCE.md for source lineage.
+PWAF 0.1.0-alpha.4 · independent local engineering kernel. Development prototype, not a stable release. Original Agency is not changed. See PROVENANCE.md for source lineage.
 
 ## Quick start (Linux, one model, CPU-only)
 
@@ -104,3 +104,5 @@ On completion, the reported `resultDir` is a private source copy (not a deployme
 - Context is character-budget bounded, not exact tokenizer accounting; select small files and tune context for model. No automated repository-wide planning, native multi-agent collaboration, background repair, model training, generated test acceptance, cloud fallback, or self-modifying deployment is asserted. Studio’s local console now shares the kernel; inherited chat and journal execution do not. This increment targets the smallest supported local engineering path and uses the existing framework as a base for later expansion.
 
 See `VERIFICATION.md` for measured regression results and feature mappings.
+
+Alpha.4 runs Studio detached from its launcher. Use Settings → Stop Studio or `pwaf studio --stop` to request orderly shutdown and checkpoint active engineering work; reopening Studio reuses the running instance. Closing the browser does not cancel missions.

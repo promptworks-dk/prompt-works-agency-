@@ -64,10 +64,25 @@ export function createAgencyServer(queue,{token,studio,dataScope,readOnly=false}
       const reply=desktopSessionResponse(req,{port:server.address().port,token,handoff:studio.desktopHandoff});
       send(reply.status,reply.body);return;
     }
+    // Standalone launcher control uses a distinct private capability, never
+    // exposed to the browser or written into the launch URL.
+    if(studio?.desktopControl&&req.url.startsWith('/desktop-control/')){
+      const reply=studio.desktopControl.handle(req);
+      if(reply.after)res.once('finish',reply.after);
+      send(reply.status,reply.body);return;
+    }
     const actual=Buffer.from(req.headers.authorization??'');
     if(actual.length!==expected.length||!timingSafeEqual(actual,expected)){send(401,{error:'Unauthorized'});return;}
     try{
       if(readOnly&&req.method!=='GET'){send(403,{error:'Read only'});return;}
+      // A shutdown is available only in the standalone, locally launched Studio.
+      // No GET, cross-origin or unauthenticated request can stop the process.
+      if(studio?.desktopShutdown&&req.url==='/studio/stop'){
+        if(req.method!=='POST'){send(405,{error:'POST required'});return;}
+        if(req.headers.origin!==`http://127.0.0.1:${server.address().port}`){send(403,{error:'Explicit local origin required'});return;}
+        if(req.headers['transfer-encoding']!==undefined||(req.headers['content-length']!==undefined&&req.headers['content-length']!=='0')){send(400,{error:'No body accepted'});return;}
+        res.once('finish',()=>studio.desktopShutdown());send(202,{status:'stopping'});return;
+      }
       // Explicit operator-only engineering routes. No path, command, credential or
       // execution action is accepted through ordinary G0 chat.
       if(studio?.engineering && (req.url==='/engineering'||req.url.startsWith('/engineering/')||req.url.startsWith('/engineering?'))){

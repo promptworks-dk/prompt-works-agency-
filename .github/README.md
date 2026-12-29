@@ -8,7 +8,7 @@
 
 An independent, source-available agentic engineering framework for local AI development.
 
-[![Version](https://img.shields.io/badge/version-0.1.0--alpha.3-00CFEF?style=flat-square&labelColor=08131A)](../README.md)
+[![Version](https://img.shields.io/badge/version-0.1.0--alpha.4-00CFEF?style=flat-square&labelColor=08131A)](../README.md)
 [![Node](https://img.shields.io/badge/Node-24%20recommended-00CFEF?style=flat-square&labelColor=08131A)](../README.md)
 [![License](https://img.shields.io/badge/license-source--available-F9C430?style=flat-square&labelColor=08131A)](../LICENSE)
 
@@ -69,7 +69,7 @@ The installer uses pinned desktop dependencies, installs under your user account
 <td width="64%"><strong>Ground Zerro</strong><p>Unified operational control, rebranded graffiti menu button, Agent G0 chat and the inherited Studio tools in a private desktop profile.</p>
 
 <pre>pwaf studio --open</pre>
-<p>Launch from GNOME or the CLI. Ctrl+C in the launcher terminal stops the local server. The desktop model and provider must be configured separately.</p></td>
+<p>Launch from GNOME or the CLI without a terminal. Stop the local background server from Settings or with <code>pwaf studio --stop</code>. The desktop model and provider must be configured separately.</p></td>
 </tr>
 </table>
 
@@ -133,7 +133,7 @@ Alpha.3 connects the dedicated Studio engineering console to the kernel and expo
 
 ## Proof and limitations
 
-- **33/33 focused regression tests passed** in the alpha.3 release (including actual authenticated Studio HTTP and pause/resume integration tests with scripted model fixtures).
+- **35/35 focused regression tests passed** in the alpha.4 release (including real detached Studio lifecycle and authenticated shutdown, plus pause/resume integration with scripted model fixtures).
 - Real local Studio HTTP and desktop/mobile Chromium smoke checks; real LEGAZY pseudo-terminal smoke check.
 - Actual GNOME launching on the target device, user-provider sign-in, a complete inherited desktop test suite, Bubblewrap on the target host and real CPU-only GGUF benchmarks remain unverified.
 

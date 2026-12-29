@@ -40,3 +40,11 @@ No remote GitHub operation, new service, launcher, model download, or original d
 ## Remaining verification
 
 Run pwaf benchmark --confirm on the target Linux host with its local server running. Select PWAF_LOCAL_MODEL if multiple IDs appear; optionally use PWAF_LOCAL_RESPONSE_FORMAT=json-object for explicitly selected compatible structured output. Three failed-baseline, double-passing results are required for a passing benchmark. The benchmark persists its JSON evidence in the PWAF state root. These small cases are not a general model reliability certification; the full inherited Studio suite, actual GNOME launch on target hardware, and security certification remain outstanding.
+
+## Alpha.4 — Terminal-free Studio (2026-12-29)
+
+- 35/35 focused regression tests passed (33 retained and two new end-to-end lifecycle checks using an actual detached server and a test browser opener). Verified repeated and simultaneous launches reuse one server, fresh one-time handoff URLs, authenticated local status/stop, rejection of unauthorized and cross-origin shutdown, stale record recovery and unsafe symlink refusal.
+- Real headless Chromium: opened from detached launcher, loaded and enlarged the exact transparent crowned PWAF poster, navigated mobile Settings, canceled then confirmed Stop Studio, confirmed process stopped, and observed no page JavaScript errors or horizontal overflow in that view.
+- Real alpha.3 → alpha.4 installation in temporary HOME: both releases retained, original command/state sentinels unchanged, Agency Studio desktop entry Terminal=false, LEGAZY desktop entry Terminal=true, installed CLI reports alpha.4.
+- The replacement poster is identical to the supplied transparent WebP at both asset destinations (SHA-256 944ea4f0be540ec2cdac6b8a2b66124b4d0d5a79e8083f23599015674daf1b1c).
+- Actual user's GNOME session/default browser and live local model inference were not available; Bubblewrap preflight remains blocked by the test environment. No live engineering certification is claimed.

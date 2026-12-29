@@ -1,6 +1,6 @@
 {
   "name": "@prompt-works/pwaf",
-  "version": "0.1.0-alpha.3",
+  "version": "0.1.0-alpha.4",
   "description": "PWAF \u2014 independent engineering kernel, Agency Studio and LEGAZY desktop",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",

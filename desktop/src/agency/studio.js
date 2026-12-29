@@ -21,7 +21,7 @@ import {createFoundation} from './foundation.js';
 import {TraceCollector,securityDiagnostics} from './security-observability.js';
 const releaseVersion=JSON.parse(readFileSync(new URL('../../package.json',import.meta.url),'utf8')).version;
 const asset=name=>readFileSync(new URL('./studio/'+name,import.meta.url),'utf8');
-export function createStudio(config,{manager,token,queue,organizationPolicy,lifecycleFile,queueFile,providerIntelligence,toolEngine,memoryDirectory,scheduleAccess=false,knowledgeAccess=false,workflowReports=()=>[],journalsConfig,groundZerro,desktopHandoff,engineering}={}) {
+export function createStudio(config,{manager,token,queue,organizationPolicy,lifecycleFile,queueFile,providerIntelligence,toolEngine,memoryDirectory,scheduleAccess=false,knowledgeAccess=false,workflowReports=()=>[],journalsConfig,groundZerro,desktopHandoff,engineering,desktopShutdown,desktopControl}={}) {
   // Validate and load static assets before allocating framework resources.
   if(typeof token!=='string'||!/^[A-Za-z0-9._~-]{32,256}$/.test(token))throw new TypeError('Invalid API token');
   if(desktopHandoff!==undefined&&typeof desktopHandoff?.redeem!=='function')throw new TypeError('Invalid desktop handoff');
@@ -32,12 +32,12 @@ export function createStudio(config,{manager,token,queue,organizationPolicy,life
   providerIntelligence??=framework.services?.providers;
   toolEngine??=framework.services?.tools;
   const collector=framework.services?.traces??traces;
-  const overview=async()=>({journals:{...await journalsReport(journalsConfig),desktop:await journalDesktopStatus(journalsConfig)},g0Reports:await studioReports(),operations:await operationsReports(),neuralMatrix:await readMatrix(),constructCube:await readCube(),rotorRuntime:await readRuntime(),rotor:await rotorReports('./ground-zerro-data/experiments'),procedures:framework.services?.procedures.list()??[],scheduleAccess:scheduleAccess===true && !!groundZerro,schedule:framework.services?.journal?.list()??[],knowledgeAccess:knowledgeAccess===true && !!groundZerro,knowledge:groundZerro?.knowledge?.inventory()??null,memory:memoryEngine?.inventory(framework.agency.agents.list().map(a=>a.id))??[],tools:toolEngine?.list()??[],providers:providerIntelligence?.diagnostics()??[],providerMetrics:providerIntelligence?.metrics()??[],agents:framework.agency.agents.list().map(a=>({id:a.id,state:framework.services?.lifecycle?.get(a.id)?.state??'unmanaged'})),tasks:framework.queue.list().map(({id,agent,status})=>({id,agent,status})),metrics:collector.metrics(),diagnostics:securityDiagnostics({traces:collector}),workflows:(await workflowReports()).slice(0,100).map(({id,status})=>({id,status}))});
+  const overview=async()=>({desktopLifecycle:typeof desktopShutdown==='function',journals:{...await journalsReport(journalsConfig),desktop:await journalDesktopStatus(journalsConfig)},g0Reports:await studioReports(),operations:await operationsReports(),neuralMatrix:await readMatrix(),constructCube:await readCube(),rotorRuntime:await readRuntime(),rotor:await rotorReports('./ground-zerro-data/experiments'),procedures:framework.services?.procedures.list()??[],scheduleAccess:scheduleAccess===true && !!groundZerro,schedule:framework.services?.journal?.list()??[],knowledgeAccess:knowledgeAccess===true && !!groundZerro,knowledge:groundZerro?.knowledge?.inventory()??null,memory:memoryEngine?.inventory(framework.agency.agents.list().map(a=>a.id))??[],tools:toolEngine?.list()??[],providers:providerIntelligence?.diagnostics()??[],providerMetrics:providerIntelligence?.metrics()??[],agents:framework.agency.agents.list().map(a=>({id:a.id,state:framework.services?.lifecycle?.get(a.id)?.state??'unmanaged'})),tasks:framework.queue.list().map(({id,agent,status})=>({id,agent,status})),metrics:collector.metrics(),diagnostics:securityDiagnostics({traces:collector}),workflows:(await workflowReports()).slice(0,100).map(({id,status})=>({id,status}))});
   const missionControl=journalsConfig?.vault?(process.env.PWAF_DESKTOP_MISSION_DAEMON==='1'?createDaemonClient(journalsConfig):createMissionControl(journalsConfig)):null;
   const applicationRuntime=missionControl?createApplicationRuntimeManager({vault:journalsConfig.vault}):null;
   const journalCompose=journalsConfig?.vault?createJournalComposer(journalsConfig):undefined;
   const chatMission=journalCompose&&missionControl?createChatMission(journalsConfig,journalCompose,missionControl):undefined;
-  const server=createAgencyServer(framework.queue,{token,studio:{journal:scheduleAccess===true?groundZerro?.foundation.services.journal:null,...staticAssets,missionControl,applicationRuntime,documents:knowledgeAccess===true?groundZerro?.knowledge:null,overview,desktopHandoff,engineering,journalCompose,chatMission,journalImport:journalsConfig?.vault?createJournalDesktop(journalsConfig):undefined}});
+  const server=createAgencyServer(framework.queue,{token,studio:{journal:scheduleAccess===true?groundZerro?.foundation.services.journal:null,...staticAssets,missionControl,applicationRuntime,documents:knowledgeAccess===true?groundZerro?.knowledge:null,overview,desktopHandoff,engineering,desktopShutdown,desktopControl,journalCompose,chatMission,journalImport:journalsConfig?.vault?createJournalDesktop(journalsConfig):undefined}});
   let closing;
   async function shutdown(){
     try{await engineering?.close();await server.close();try{await applicationRuntime?.close();}finally{await missionControl?.close();}}
@@ -51,10 +51,10 @@ export function createStudio(config,{manager,token,queue,organizationPolicy,life
 }
 
 // Explicit persistent composition; Studio and research share one governed queue.
-export async function createResearchStudio(config,{directory,token,manager,scheduleAccess=false,knowledgeAccess=false,journalsConfig,desktopHandoff,engineering,...options}={}) {
+export async function createResearchStudio(config,{directory,token,manager,scheduleAccess=false,knowledgeAccess=false,journalsConfig,desktopHandoff,engineering,desktopShutdown,desktopControl,...options}={}) {
   const groundZerro=await createGroundZerro(config,{directory,manager,...options});
   try {
-    const studio=createStudio(config,{token,groundZerro,scheduleAccess,workflowReports:groundZerro.workflowSummaries,knowledgeAccess,journalsConfig,desktopHandoff,engineering});
+    const studio=createStudio(config,{token,groundZerro,scheduleAccess,workflowReports:groundZerro.workflowSummaries,knowledgeAccess,journalsConfig,desktopHandoff,engineering,desktopShutdown,desktopControl});
     return {...studio,groundZerro};
   } catch(error) { await groundZerro.close(); throw error; }
 }

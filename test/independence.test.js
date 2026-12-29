@@ -29,8 +29,8 @@ test('side-by-side install, idempotent reinstall, CLI and unlink preserve origin
   const old=['.promptworks/local-engineering/original.json','.local/bin/promptworks','.local/bin/promptworks-legacy','.local/bin/promptworks-engineering','.local/share/promptworks/manifest.json','.config/systemd/user/promptworks.service','.local/share/applications/promptworks.desktop','agency-xdg-state/original'];
   for(const name of old)f.put(name,'original:'+name);
   okay(f.install());okay(f.install());
-  assert.match(f.cli('--version').stdout,/^PWAF 0\.1\.0-alpha\.3/);const paths=f.cli('paths');okay(paths);
-  assert.match(fs.readFileSync(path.join(f.home,'.local/share/applications/io.promptworks.PWAFAgencyStudio.desktop'),'utf8'),/agency-studio-launcher\.png/);assert.equal(JSON.parse(paths.stdout).state,path.join(f.home,'.local/state/pwaf'));assert.deepEqual(JSON.parse(paths.stdout).servicesManaged,[]);
+  assert.match(f.cli('--version').stdout,/^PWAF 0\.1\.0-alpha\.4/);const paths=f.cli('paths');okay(paths);
+  assert.match(fs.readFileSync(path.join(f.home,'.local/share/applications/io.promptworks.PWAFAgencyStudio.desktop'),'utf8'),/agency-studio-launcher\.png/);assert.match(fs.readFileSync(path.join(f.home,'.local/share/applications/io.promptworks.PWAFAgencyStudio.desktop'),'utf8'),/^Terminal=false$/m);assert.match(fs.readFileSync(path.join(f.home,'.local/share/applications/io.promptworks.PWAFLEGAZY.desktop'),'utf8'),/^Terminal=true$/m);assert.equal(JSON.parse(paths.stdout).state,path.join(f.home,'.local/state/pwaf'));assert.deepEqual(JSON.parse(paths.stdout).servicesManaged,[]);
   const state=f.put('.local/state/pwaf/retained','PWAF state');
   fs.chmodSync(path.dirname(state),0o700);
   okay(f.install('--unlink'));
@@ -55,7 +55,7 @@ test('foreign release root and redirected state are refused',t=>{
 });
 test('same-version altered installed files are refused; original version remains intact',t=>{
   const f=fixture(t);okay(f.install());
-  const file=path.join(f.home,'.local/share/pwaf/releases/0.1.0-alpha.3/README.md');
+  const file=path.join(f.home,'.local/share/pwaf/releases/0.1.0-alpha.4/README.md');
   fs.appendFileSync(file,'\nlocal alteration');
   assert.equal(f.install().status,1);assert.match(fs.readFileSync(file,'utf8'),/local alteration$/);
 });

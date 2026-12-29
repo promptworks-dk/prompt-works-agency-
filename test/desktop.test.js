@@ -17,11 +17,12 @@ const expected={
  'agent-g0.webp':'e60b96a3e7a472bbdfb188c605b25ee4b1ef048166d58972037efbbbe15c79a6',
  'agency-team.webp':'7bb4593e653e7a472429f92e87b0e14eaa468188ce7c620b260fc1ef95578bcf',
  'agency-studio-banner.webp':'fe884daca48370523c16d9ca48995a9e80cf883d5a4647a737cdd514fb99ff2a',
- 'agent-g0-poster.webp':'efce4cb4f88f9781d97c2a89b64eb907c738b432c2de48a07ada1452c900736f',
+ 'agent-g0-poster.webp':'944ea4f0be540ec2cdac6b8a2b66124b4d0d5a79e8083f23599015674daf1b1c',
  'legacy-interface-preview.webp':'515aa4c3d2f17fb0d8d4f9f6219ea7263e505e3c7ece1516eb0f8264a8060919'
 };
 test('supplied artwork is exact in all primary slots, including the terminal design reference',()=>{
  for(const [name,hash] of Object.entries(expected))assert.equal(sha(fs.readFileSync(path.join(assets,name))),hash,name);
+ assert.equal(sha(fs.readFileSync(path.join(assets,'branding/agent-g0-poster.webp'))),expected['agent-g0-poster.webp']);
  for(const name of ['agency-studio-launcher.png','launcher-icon.png'])assert.equal(fs.readFileSync(path.join(assets,name)).subarray(1,4).toString(),'PNG');
  assert.equal(logo[0].length,35);
  assert.match(logo[0],/█████/);
@@ -58,7 +59,7 @@ test('LEGAZY CLI advertises correct version and does not import original home co
  const env={...process.env,HOME:home,PROMPT_WORKS_LEGACY_WINDOW:'1'};
  const run=(...args)=>spawnSync(process.execPath,['bin/pwaf.mjs','legazy',...args],{cwd:root,env,encoding:'utf8',timeout:10000});
  const help=run('--help');assert.equal(help.status,0,help.stderr);assert.match(help.stdout,/LEGAZY PWAF/);
- const version=run('--version');assert.equal(version.status,0,version.stderr);assert.match(version.stdout,/0\.1\.0-alpha\.3/);
+ const version=run('--version');assert.equal(version.status,0,version.stderr);assert.match(version.stdout,/0\.1\.0-alpha\.4/);
  assert.ok(fs.existsSync(path.join(home,'.local/state/pwaf/desktop-home')));
  assert.ok(!fs.existsSync(path.join(home,'.promptworks-legacy')));
 });

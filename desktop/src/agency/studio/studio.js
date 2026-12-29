@@ -21,12 +21,13 @@ let g0History=[],g0Epoch=0,g0Controller;
 async function request(path,method='GET',body){const session=generation;const r=await fetch(path,{method,redirect:'error',signal:AbortSignal.timeout(15000),headers:{authorization:'Bearer '+$('token').value,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});if(session!==generation)throw Error("Disconnected");if(!r.ok)throw Error('Request failed: '+r.status);const data=await r.json();if(session!==generation)throw Error("Disconnected");return data;}
 function show(id,value){$(id).textContent=JSON.stringify(value,null,2);}
 function action(label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=()=>safe(fn);return b;}
-async function refresh(){const data=await request('/overview');$('library').hidden=!data.knowledgeAccess;renderSchedules(data);const selected=$('agent').value;$('agent').replaceChildren(...data.agents.map(a=>{const o=document.createElement('option');o.value=a.id;o.textContent=a.id+' · '+a.state;o.disabled=['suspended','retired'].includes(a.state);return o;}));if(data.agents.some(a=>a.id===selected))$('agent').value=selected;$('tasks').replaceChildren(...data.tasks.map(t=>{const row=document.createElement('div');row.textContent=t.agent+' · '+t.status+' · '+t.id;row.append(action('View',async()=>show('result',await request('/tasks/'+t.id))));if(['queued','running'].includes(t.status))row.append(action('Cancel',async()=>{await request('/tasks/'+t.id,'DELETE');await refresh();}));else row.append(action('Remove',async()=>{await request('/history/'+t.id,'DELETE');await refresh();}));return row;}));for(const key of ['neuralMatrix','constructCube','rotorRuntime','rotor','schedule','workflows','metrics','diagnostics','providers','providerMetrics','tools','procedures','memory','knowledge'])show(key,data[key]);renderJournals(data.journals);renderDevelopment(data.g0Reports);renderOperations(data.operations);renderDashboard(data.operations);loadMatrixDraft(data.neuralMatrix);loadNetwork(data.neuralMatrix);loadClusters(data.neuralMatrix);loadArchitecture(data.constructCube,data.rotorRuntime);renderArchitectureWorkspace();$('status').textContent='Connected';$('sessionLabel').textContent='Connected ·';$('sessionAction').textContent='Refresh';void refreshG0Models();}
+async function refresh(){const data=await request('/overview');$('stopStudio').hidden=!data.desktopLifecycle;$('library').hidden=!data.knowledgeAccess;renderSchedules(data);const selected=$('agent').value;$('agent').replaceChildren(...data.agents.map(a=>{const o=document.createElement('option');o.value=a.id;o.textContent=a.id+' · '+a.state;o.disabled=['suspended','retired'].includes(a.state);return o;}));if(data.agents.some(a=>a.id===selected))$('agent').value=selected;$('tasks').replaceChildren(...data.tasks.map(t=>{const row=document.createElement('div');row.textContent=t.agent+' · '+t.status+' · '+t.id;row.append(action('View',async()=>show('result',await request('/tasks/'+t.id))));if(['queued','running'].includes(t.status))row.append(action('Cancel',async()=>{await request('/tasks/'+t.id,'DELETE');await refresh();}));else row.append(action('Remove',async()=>{await request('/history/'+t.id,'DELETE');await refresh();}));return row;}));for(const key of ['neuralMatrix','constructCube','rotorRuntime','rotor','schedule','workflows','metrics','diagnostics','providers','providerMetrics','tools','procedures','memory','knowledge'])show(key,data[key]);renderJournals(data.journals);renderDevelopment(data.g0Reports);renderOperations(data.operations);renderDashboard(data.operations);loadMatrixDraft(data.neuralMatrix);loadNetwork(data.neuralMatrix);loadClusters(data.neuralMatrix);loadArchitecture(data.constructCube,data.rotorRuntime);renderArchitectureWorkspace();$('status').textContent='Connected';$('sessionLabel').textContent='Connected ·';$('sessionAction').textContent='Refresh';void refreshG0Models();}
 async function safe(fn){const session=generation;try{await fn();}catch(e){if(session!==generation)return;clearEvidence();$('status').textContent=e.message;}}
 $('refresh').onclick=()=>safe(refresh);$('submit').onclick=()=>safe(async()=>{show('result',await request('/tasks','POST',{agent:$('agent').value,objective:$('objective').value}));await refresh();});
 
 // Never interpret retrieved content as markup or agent instructions.
 function clearEvidence(){
+  $('stopStudio').hidden=true;
   engClear();
   clearG0Chat();
   clearRuntimeEvidence();
@@ -49,6 +50,20 @@ $('disconnectStudio').onclick=()=>{
  $('token').value='';
  clearEvidence();
  $('status').textContent='Disconnected. Reopen the desktop launcher or enter a session token to reconnect.';
+};
+
+$('stopStudio').onclick=async()=>{
+ const session=generation;
+ if(!await studioConfirm('Stop PWAF Agency Studio? Its active local engineering mission will be interrupted and checkpointed. Reopen using the launcher to continue.')||session!==generation)return;
+ $('stopStudio').disabled=true;
+ try{
+   const response=await request('/studio/stop','POST');
+   if(response.status!=='stopping')throw Error('Stop was not acknowledged');
+   generation++;$('token').value='';clearEvidence();
+   $('sessionLabel').textContent='Stopped ·';$('sessionAction').textContent='Reopen';
+   $('status').textContent='Studio shutdown requested. Reopen the desktop launcher after it stops.';
+ }catch(error){if(session===generation)$('status').textContent='Could not request shutdown: '+error.message;}
+ finally{$('stopStudio').disabled=false;}
 };
 
 // Batch 81 — one-use desktop connection. The fragment is cleared before
